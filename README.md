@@ -110,7 +110,9 @@ cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字�
 
 整個系統打包成一個 Docker 服務（[`Dockerfile`](Dockerfile)）：Express 同時提供 `/api` 與建置好的網站，資料存在 Atlas，AI 用 Gemini 免費額度。設定都寫在 [`render.yaml`](render.yaml)。
 
-1. **MongoDB Atlas**（cloud.mongodb.com）：建立免費 M0 叢集（區域選 AWS Singapore）→ Database Access 新增使用者與密碼 → Network Access 加入 `0.0.0.0/0`（Render 免費方案沒有固定 IP）→ Connect → Drivers，複製 `mongodb+srv://…` 連線字串並把 `<db_password>` 換成密碼。
+> **區域一律選美國 Oregon。** Gemini API 會拒絕來自 Render 新加坡機房的請求（`User location is not supported for the API use`），示範資料因此建立失敗。Atlas 選同一區（AWS Oregon / us-west-2），資料庫查詢才不必跨太平洋。
+
+1. **MongoDB Atlas**（cloud.mongodb.com）：建立免費 M0 叢集（區域選 AWS Oregon，us-west-2）→ Database Access 新增使用者與密碼 → Network Access 加入 `0.0.0.0/0`（Render 免費方案沒有固定 IP）→ Connect → Drivers，複製 `mongodb+srv://…` 連線字串並把 `<db_password>` 換成密碼。
 2. **Gemini API 金鑰**（aistudio.google.com → Get API key）：建立金鑰。免費額度即可，不需綁信用卡。
 3. **GitHub**：把專案推到自己的 repository（可設為 Private）。
 4. **Render**（render.com，用 GitHub 登入）：New → Blueprint → 選這個 repository → 填入 `MONGODB_URI` 與 `GEMINI_API_KEY` → Apply。第一次建置約 5–10 分鐘，完成後網址為 `https://focusflow-ai-xxxx.onrender.com`。
