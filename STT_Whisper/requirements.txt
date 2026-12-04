@@ -1,0 +1,11 @@
+# FocusFlow AI pipeline (Python 3.10+)
+# Minimal set for subtitle-based processing and MongoDB upload:
+pymongo>=4.6,<5
+requests>=2.31
+# Speech-to-text from audio:
+faster-whisper>=1.0.3
+imageio-ffmpeg>=0.5.1
+# YouTube links:
+yt-dlp>=2024.8.6
+# Optional: Simplified -> Traditional Chinese conversion of Whisper output
+opencc-python-reimplemented>=0.1.7

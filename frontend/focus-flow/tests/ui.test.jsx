@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DailyQuestionsChart, RankBars } from '../src/components/Charts.jsx';
+import { FeedbackProvider } from '../src/components/ui.jsx';
+import App from '../src/App.jsx';
+import { getSession, setSession } from '../src/lib/session.js';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  setSession(null);
+  window.history.replaceState(null, '', '/');
+});
+
+const daily = [
+  { date: '2026-11-30', count: 4, answered: 3 },
+  { date: '2026-12-01', count: 0, answered: 0 },
+  { date: '2026-12-02', count: 2, answered: 0 },
+];
+
+describe('charts', () => {
+  test('stacked bars carry an accessible label per day and a table view', () => {
+    render(<DailyQuestionsChart daily={daily} />);
+    expect(screen.getByLabelText('2026-11-30：已回答 3，未回答 1')).toBeTruthy();
+    expect(screen.getByLabelText('2026-12-02：已回答 0，未回答 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '表格' }));
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells.slice(0, 4)).toEqual(['2026-11-30', '3', '1', '4']);
+  });
+
+  test('hovering a day shows its numbers', () => {
+    render(<DailyQuestionsChart daily={daily} />);
+    fireEvent.mouseEnter(screen.getByLabelText('2026-11-30：已回答 3，未回答 1'));
+    expect(screen.getByText('合計 4')).toBeTruthy();
+  });
+
+  test('rank bars print every value', () => {
+    render(<RankBars items={[{ label: '外來鍵是什麼', count: 5 }, { label: '索引', count: 2 }]} suffix=" 次" />);
+    expect(screen.getByText('5 次')).toBeTruthy();
+    expect(screen.getByText('2 次')).toBeTruthy();
+  });
+});
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(status < 400 ? { success: true, data } : { success: false, error: data }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('app', () => {
+  test('signed-out visitors land on the login page', async () => {
+    window.history.replaceState(null, '', '/courses');
+    render(
+      <FeedbackProvider>
+        <App />
+      </FeedbackProvider>,
+    );
+    await waitFor(() => expect(window.location.pathname).toBe('/login'));
+    expect(await screen.findByRole('heading', { name: '登入' })).toBeTruthy();
+  });
+
+  test('logging in as a teacher sends the chosen role and stores the session', async () => {
+    window.history.replaceState(null, '', '/login');
+    const user = { id: 't1', name: '王老師', email: 't@x.com', role: 'teacher' };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === '/api/auth/login') return jsonResponse({ token: 'jwt', user });
+      if (url === '/api/auth/me') return jsonResponse(user);
+      if (String(url).startsWith('/api/stats/teacher')) {
+        return jsonResponse({
+          courseCount: 0,
+          publishedCount: 0,
+          videoCount: 0,
+          studentCount: 0,
+          questions: { total: 0, answered: 0, noMatch: 0, failed: 0, fromLine: 0, fromWeb: 0, cacheHits: 0, answerRate: null, avgLatencyMs: null, daily: [] },
+          hotQuestions: [],
+          courses: [],
+        });
+      }
+      if (String(url).startsWith('/api/notifications')) return jsonResponse({ items: [], unreadCount: 0, nextCursor: null });
+      return jsonResponse({ code: 'NOT_FOUND', message: `unexpected ${url} ${init?.method}` }, 404);
+    });
+    render(
+      <FeedbackProvider>
+        <App />
+      </FeedbackProvider>,
+    );
+    fireEvent.click(screen.getByRole('radio', { name: '教師' }));
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 't@x.com' } });
+    fireEvent.change(screen.getByLabelText(/密碼/), { target: { value: 'Teacher1234!' } });
+    fireEvent.click(screen.getByRole('button', { name: '登入' }));
+    await waitFor(() => expect(getSession()?.token).toBe('jwt'));
+    const loginCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login');
+    expect(JSON.parse(loginCall[1].body)).toEqual({ email: 't@x.com', password: 'Teacher1234!', role: 'teacher' });
+    await waitFor(() => expect(screen.getByText('王老師，您好')).toBeTruthy());
+    expect(screen.getByRole('link', { name: /課程管理/ })).toBeTruthy();
+  });
+
+  test('a student cannot open teacher-only pages', async () => {
+    setSession({ token: 'jwt', user: { id: 's1', name: '林同學', role: 'student', email: 's@x.com' } });
+    window.history.replaceState(null, '', '/studio');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (url === '/api/auth/me') return jsonResponse({ id: 's1', name: '林同學', role: 'student', email: 's@x.com' });
+      if (String(url).startsWith('/api/notifications')) return jsonResponse({ items: [], unreadCount: 0, nextCursor: null });
+      return jsonResponse({});
+    });
+    render(
+      <FeedbackProvider>
+        <App />
+      </FeedbackProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('找不到這個頁面')).toBeTruthy());
+  });
+});

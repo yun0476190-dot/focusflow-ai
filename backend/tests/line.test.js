@@ -1,0 +1,151 @@
+'use strict';
+
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+const { computeLineSignature } = require('../src/middleware/lineSignature.middleware');
+const lineClient = require('../src/services/lineClient.service');
+const lineService = require('../src/services/line.service');
+
+before(h.startServer);
+after(h.stopServer);
+beforeEach(async () => {
+  await h.resetDb();
+  lineClient.outbox.length = 0;
+});
+
+const LINE_USER = 'U1234567890abcdef1234567890abcdef';
+
+async function sendEvents(events) {
+  const raw = JSON.stringify({ destination: 'Ubot', events });
+  const res = await h.call('POST', '/api/line/webhook', {
+    raw,
+    headers: { 'content-type': 'application/json', 'x-line-signature': computeLineSignature(Buffer.from(raw), process.env.LINE_CHANNEL_SECRET) },
+  });
+  await lineService.drainBackground();
+  return res;
+}
+
+const textEvent = (text, userId = LINE_USER) => ({
+  type: 'message',
+  mode: 'active',
+  replyToken: `rt-${Math.random()}`,
+  source: { type: 'user', userId },
+  message: { type: 'text', id: '1', text },
+});
+
+function lastReply() {
+  const replies = lineClient.outbox.filter((m) => m.path === '/v2/bot/message/reply');
+  return replies[replies.length - 1]?.body.messages[0];
+}
+
+async function setup() {
+  const teacher = await h.createUser('teacher');
+  const student = await h.createUser('student', { name: '小華' });
+  const course = await h.createCourse(teacher.user, { title: '資料庫' });
+  const course2 = await h.createCourse(teacher.user, { title: '演算法' });
+  await h.enroll(student.user, course);
+  await h.enroll(student.user, course2);
+  await h.createProcessedVideo(course, teacher.user, ['外來鍵的功能是維持參考完整性。', '索引可以加速查詢但會拖慢寫入。'], { youtubeVideoId: 'abcdefghijk', sourceType: 'youtube' });
+  return { teacher, student, course, course2 };
+}
+
+test('webhook signature is verified over the raw body', async () => {
+  const missing = await h.call('POST', '/api/line/webhook', { body: { events: [] } });
+  assert.equal(missing.status, 401);
+  assert.equal(missing.body.error.code, 'LINE_SIGNATURE_MISSING');
+  const raw = JSON.stringify({ events: [] });
+  const bad = await h.call('POST', '/api/line/webhook', { raw, headers: { 'content-type': 'application/json', 'x-line-signature': 'AAAA' } });
+  assert.equal(bad.body.error.code, 'LINE_SIGNATURE_INVALID');
+  const tampered = await h.call('POST', '/api/line/webhook', {
+    raw: `${raw} `,
+    headers: { 'content-type': 'application/json', 'x-line-signature': computeLineSignature(Buffer.from(raw), process.env.LINE_CHANNEL_SECRET) },
+  });
+  assert.equal(tampered.status, 401);
+  assert.equal((await sendEvents([])).status, 200);
+});
+
+test('unbound users are told how to bind', async () => {
+  await sendEvents([textEvent('外來鍵是什麼')]);
+  assert.match(lastReply().text, /綁定碼/);
+});
+
+test('bind with a course-scoped token, then ask; history is kept to 8 messages', async () => {
+  const { student, course } = await setup();
+  const token = await h.call('POST', '/api/line/bind-token', { token: student.token, body: { courseId: String(course._id) } });
+  assert.equal(token.status, 201);
+  assert.match(token.body.data.bindMessage, /^BIND:[a-f0-9]{64}:COURSE:[a-f0-9]{24}$/);
+  assert.match(token.body.data.lineMessageUrl, /^https:\/\/line\.me\/R\/oaMessage\//);
+
+  await sendEvents([textEvent(token.body.data.bindMessage)]);
+  assert.match(lastReply().text, /綁定成功/);
+  assert.match(lastReply().text, /資料庫/);
+  const status = await h.call('GET', '/api/line/status', { token: student.token });
+  assert.equal(status.body.data.bound, true);
+  assert.equal(status.body.data.activeCourse.title, '資料庫');
+
+  await sendEvents([textEvent(token.body.data.bindMessage)]);
+  assert.match(lastReply().text, /無效或已過期/, 'tokens are single-use');
+
+  await sendEvents([textEvent('外來鍵的功能是什麼')]);
+  const answer = lastReply().text;
+  assert.match(answer, /參考影片片段/);
+  assert.match(answer, /https:\/\/youtu\.be\/abcdefghijk\?t=\d+/);
+  const q = await h.models.Question.findOne({ userId: student.user._id }).lean();
+  assert.equal(q.source, 'line');
+
+  for (let i = 0; i < 5; i += 1) await sendEvents([textEvent(`索引會拖慢寫入嗎 ${i}`)]);
+  const user = await h.models.User.findById(student.user._id).lean();
+  assert.ok(user.lineConversationHistory.length <= 8);
+  assert.match(lastReply().text, /今天的提問次數已用完|今日剩餘提問/);
+});
+
+test('plain token binding asks for a course; postback switches course', async () => {
+  const { student, course2 } = await setup();
+  const token = await h.call('POST', '/api/line/bind-token', { token: student.token, body: {} });
+  await sendEvents([textEvent(token.body.data.token)]);
+  const prompt = lastReply();
+  assert.equal(prompt.type, 'template');
+  assert.equal(prompt.template.type, 'buttons');
+  assert.equal(prompt.template.actions.length, 2);
+
+  await sendEvents([textEvent('外來鍵')]);
+  assert.equal(lastReply().type, 'template', 'asking without a course re-prompts the selection');
+
+  const data = `action=select_course&courseId=${course2._id}`;
+  await sendEvents([{ type: 'postback', replyToken: 'rt', source: { type: 'user', userId: LINE_USER }, postback: { data } }]);
+  assert.match(lastReply().text, /已切換到課程：演算法/);
+
+  await sendEvents([textEvent('切換課程')]);
+  assert.equal(lastReply().type, 'template');
+  await sendEvents([textEvent('額度')]);
+  assert.match(lastReply().text, /剩餘/);
+});
+
+test('a LINE account cannot be bound to two FocusFlow accounts; unbind works', async () => {
+  const { student } = await setup();
+  const other = await h.createUser('student');
+  const t1 = await h.call('POST', '/api/line/bind-token', { token: student.token, body: {} });
+  await sendEvents([textEvent(t1.body.data.token)]);
+  const t2 = await h.call('POST', '/api/line/bind-token', { token: other.token, body: {} });
+  await sendEvents([textEvent(t2.body.data.token)]);
+  assert.match(lastReply().text, /已綁定其他/);
+  const unbind = await h.call('DELETE', '/api/line/binding', { token: student.token });
+  assert.equal(unbind.body.data.bound, false);
+  const doc = await h.models.User.findById(student.user._id).lean();
+  assert.equal(doc.lineUserId, undefined);
+});
+
+test('revoking enrollment removes the LINE course scope', async () => {
+  const { teacher, student, course } = await setup();
+  const token = await h.call('POST', '/api/line/bind-token', { token: student.token, body: { courseId: String(course._id) } });
+  await sendEvents([textEvent(token.body.data.bindMessage)]);
+  await h.call('DELETE', `/api/courses/${course._id}/enrollments/${student.user._id}`, { token: teacher.token });
+  await sendEvents([textEvent('外來鍵是什麼')]);
+  assert.equal(lastReply().type, 'template', 'student must pick an accessible course again');
+});
+
+test('teachers cannot create bind tokens', async () => {
+  const { teacher } = await setup();
+  assert.equal((await h.call('POST', '/api/line/bind-token', { token: teacher.token, body: {} })).status, 403);
+});

@@ -1,0 +1,348 @@
+'use strict';
+
+const Course = require('../models/course.model');
+const User = require('../models/user.model');
+const Video = require('../models/video.model');
+const Enrollment = require('../models/enrollment.model');
+const Conversation = require('../models/conversation.model');
+const Message = require('../models/message.model');
+const Faq = require('../models/faq.model');
+const VideoBatch = require('../models/videoBatch.model');
+const ShortScript = require('../models/shortScript.model');
+const ShortAsset = require('../models/shortAsset.model');
+const LineBindToken = require('../models/lineBindToken.model');
+const { ROLES, COURSE_STATUSES, ENROLLMENT_STATUSES, VIDEO_PROCESSING_STATUSES, USAGE_EVENTS, SHORT_ASSET_STATUSES } = require('../constants/enums');
+const { badRequest, conflict, forbidden, notFound } = require('../utils/appError');
+const { assertObjectId, sameId } = require('../utils/objectId');
+const {
+  isAdmin,
+  isTeacher,
+  isStudent,
+  loadCourse,
+  findActiveEnrollment,
+  assertCanAccessCourse,
+  assertCanManageCourse,
+  listAccessibleCourseIdsForStudent,
+} = require('./courseAccess.service');
+const { collectScopedVideos } = require('./bridgeScope.service');
+const { clearLineScopeForCourse } = require('./enrollment.service');
+const { presentVideo, purgeVideo } = require('./video.service');
+const { recordUsage } = require('./usageLog.service');
+
+const MAX_TITLE = 100;
+const MAX_DESCRIPTION = 2000;
+const WATCHED_RATIO = 0.8;
+
+function presentCourse(course, extras = {}) {
+  return {
+    id: String(course._id),
+    title: course.title,
+    description: course.description || '',
+    status: course.status,
+    teacherId: String(course.teacherId),
+    teacher: extras.teacher ? { id: String(extras.teacher._id), name: extras.teacher.name, email: extras.teacher.email } : null,
+    videoCount: extras.videoCount ?? null,
+    studentCount: extras.studentCount ?? null,
+    progress: extras.progress ?? null,
+    createdAt: course.createdAt,
+    updatedAt: course.updatedAt,
+  };
+}
+
+function sortVideos(videos) {
+  return [...videos].sort((a, b) => {
+    const wa = a.week ?? Number.MAX_SAFE_INTEGER;
+    const wb = b.week ?? Number.MAX_SAFE_INTEGER;
+    if (wa !== wb) return wa - wb;
+    const la = a.lesson ?? Number.MAX_SAFE_INTEGER;
+    const lb = b.lesson ?? Number.MAX_SAFE_INTEGER;
+    if (la !== lb) return la - lb;
+    return new Date(a.createdAt) - new Date(b.createdAt);
+  });
+}
+
+/** Adds teacher, video and student counts to a list of courses with three grouped queries. */
+async function decorateCourses(courses, { forStudentId = null } = {}) {
+  if (!courses.length) return [];
+  const ids = courses.map((c) => c._id);
+  const [teachers, primaryCounts, studentCounts, enrollments] = await Promise.all([
+    User.find({ _id: { $in: courses.map((c) => c.teacherId) } }).select('name email').lean(),
+    Video.aggregate([
+      { $match: { courseId: { $in: ids }, deletedAt: null, ...(forStudentId ? { 'processing.status': VIDEO_PROCESSING_STATUSES.COMPLETED } : {}) } },
+      { $group: { _id: '$courseId', count: { $sum: 1 } } },
+    ]),
+    Enrollment.aggregate([
+      { $match: { courseId: { $in: ids }, status: ENROLLMENT_STATUSES.ACTIVE } },
+      { $group: { _id: '$courseId', count: { $sum: 1 } } },
+    ]),
+    forStudentId ? Enrollment.find({ studentId: forStudentId, courseId: { $in: ids } }).select('courseId progress').lean() : [],
+  ]);
+  const teacherById = new Map(teachers.map((t) => [String(t._id), t]));
+  const videosBy = new Map(primaryCounts.map((r) => [String(r._id), r.count]));
+  const studentsBy = new Map(studentCounts.map((r) => [String(r._id), r.count]));
+  const progressBy = new Map(enrollments.map((e) => [String(e.courseId), e.progress]));
+  return courses.map((course) =>
+    presentCourse(course, {
+      teacher: teacherById.get(String(course.teacherId)),
+      videoCount: (videosBy.get(String(course._id)) || 0) + (forStudentId ? 0 : (course.videoIds || []).length),
+      studentCount: forStudentId ? null : studentsBy.get(String(course._id)) || 0,
+      progress: forStudentId ? progressBy.get(String(course._id)) ?? 0 : null,
+    }),
+  );
+}
+
+async function listCourses(user, { status, q } = {}) {
+  const filter = { deletedAt: null };
+  if (isAdmin(user)) {
+    // all courses
+  } else if (isTeacher(user)) {
+    filter.teacherId = user._id;
+  } else {
+    filter._id = { $in: await listAccessibleCourseIdsForStudent(user._id) };
+  }
+  if (status && !isStudent(user)) {
+    if (!Object.values(COURSE_STATUSES).includes(status)) throw badRequest('VALIDATION_ERROR', '課程狀態不正確');
+    filter.status = status;
+  }
+  if (q) filter.title = { $regex: String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 50), $options: 'i' };
+  const courses = await Course.find(filter).sort({ updatedAt: -1 }).limit(500).lean();
+  return decorateCourses(courses, { forStudentId: isStudent(user) ? user._id : null });
+}
+
+function validateCourseFields(body, { partial }) {
+  const out = {};
+  if (!partial || body.title !== undefined) {
+    const title = String(body.title ?? '').trim();
+    if (!title) throw badRequest('VALIDATION_ERROR', '請輸入課程名稱');
+    if (title.length > MAX_TITLE) throw badRequest('VALIDATION_ERROR', `課程名稱不可超過 ${MAX_TITLE} 字`);
+    out.title = title;
+  }
+  if (body.description !== undefined) {
+    const description = String(body.description ?? '').trim();
+    if (description.length > MAX_DESCRIPTION) throw badRequest('VALIDATION_ERROR', `課程說明不可超過 ${MAX_DESCRIPTION} 字`);
+    out.description = description;
+  }
+  if (body.status !== undefined) {
+    if (!Object.values(COURSE_STATUSES).includes(body.status)) throw badRequest('VALIDATION_ERROR', '課程狀態不正確');
+    out.status = body.status;
+  }
+  return out;
+}
+
+async function resolveTeacher(teacherId) {
+  const id = assertObjectId(teacherId, 'teacherId');
+  const teacher = await User.findOne({ _id: id, role: ROLES.TEACHER, isActive: true }).lean();
+  if (!teacher) throw badRequest('TEACHER_NOT_FOUND', '找不到可授課的教師帳號');
+  return teacher;
+}
+
+async function createCourse(user, body = {}) {
+  if (!isAdmin(user) && !isTeacher(user)) throw forbidden('FORBIDDEN', '只有教師或管理員可以建立課程');
+  const fields = validateCourseFields(body, { partial: false });
+  let teacher;
+  if (isAdmin(user)) {
+    if (!body.teacherId) throw badRequest('VALIDATION_ERROR', '請指定授課教師');
+    teacher = await resolveTeacher(body.teacherId);
+  } else {
+    teacher = { _id: user._id, name: user.name, email: user.email };
+  }
+  const course = await Course.create({ ...fields, teacherId: teacher._id });
+  return presentCourse(course, { teacher, videoCount: 0, studentCount: 0 });
+}
+
+async function getCourse(user, courseId) {
+  const course = await loadCourse(courseId);
+  if (course.deletedAt) throw notFound('COURSE_NOT_FOUND', '找不到課程');
+  await assertCanAccessCourse(user, course);
+  const [decorated] = await decorateCourses([course.toObject()], { forStudentId: isStudent(user) ? user._id : null });
+  return decorated;
+}
+
+async function updateCourse(user, courseId, body = {}) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  const fields = validateCourseFields(body, { partial: true });
+  if (body.teacherId !== undefined && !sameId(body.teacherId, course.teacherId)) {
+    if (!isAdmin(user)) throw forbidden('COURSE_MANAGE_DENIED', '只有管理員可以更換授課教師');
+    fields.teacherId = (await resolveTeacher(body.teacherId))._id;
+  }
+  const wasPublished = course.status === COURSE_STATUSES.PUBLISHED;
+  Object.assign(course, fields);
+  await course.save();
+  // Students lose access when a course leaves `published`; drop it as their LINE scope too.
+  if (wasPublished && course.status !== COURSE_STATUSES.PUBLISHED) await clearLineScopeForCourse(course._id);
+  const [decorated] = await decorateCourses([course.toObject()]);
+  return decorated;
+}
+
+/**
+ * Hard-deletes a course and everything that only makes sense inside it. Kept on purpose:
+ * questions and usage_logs (audit/statistics history) and published short assets, which are
+ * archived with a course snapshot instead of disappearing from YouTube history.
+ */
+async function deleteCourse(user, courseId) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  const primaryVideos = await Video.find({ courseId: course._id });
+  if (primaryVideos.some((v) => v.processing?.status === VIDEO_PROCESSING_STATUSES.PROCESSING)) {
+    throw conflict('COURSE_HAS_PROCESSING_VIDEOS', '課程仍有影片在處理中，請等處理結束後再刪除');
+  }
+  // FAQ first: if the cache cannot be cleared nothing else is touched.
+  await Faq.deleteMany({ courseId: course._id });
+  let segmentsDeleted = 0;
+  for (const video of primaryVideos) {
+    const result = await purgeVideo(video);
+    segmentsDeleted += result.segmentsDeleted;
+  }
+  const conversations = await Conversation.find({ courseId: course._id }).select('_id').lean();
+  const conversationIds = conversations.map((c) => c._id);
+  const now = new Date();
+  const [messages, conversationResult, enrollments, batches, scripts, assets] = await Promise.all([
+    Message.deleteMany({ conversationId: { $in: conversationIds } }),
+    Conversation.deleteMany({ _id: { $in: conversationIds } }),
+    Enrollment.deleteMany({ courseId: course._id }),
+    VideoBatch.deleteMany({ courseId: course._id }),
+    ShortScript.deleteMany({ courseId: course._id }),
+    ShortAsset.updateMany(
+      { courseId: course._id, status: { $ne: SHORT_ASSET_STATUSES.ARCHIVED } },
+      [
+        {
+          $set: {
+            statusBeforeArchive: '$status',
+            status: SHORT_ASSET_STATUSES.ARCHIVED,
+            archivedAt: now,
+            archivedBy: user._id,
+            archiveReason: 'course_deleted',
+            courseSnapshot: { $literal: { courseId: course._id, title: course.title, teacherId: course.teacherId, status: course.status } },
+          },
+        },
+      ],
+    ),
+    LineBindToken.deleteMany({ courseId: course._id }),
+  ]);
+  await clearLineScopeForCourse(course._id);
+  await Course.deleteOne({ _id: course._id });
+  return {
+    id: String(course._id),
+    deleted: true,
+    videosDeleted: primaryVideos.length,
+    segmentsDeleted,
+    conversationsDeleted: conversationResult.deletedCount,
+    messagesDeleted: messages.deletedCount,
+    enrollmentsDeleted: enrollments.deletedCount,
+    batchesDeleted: batches.deletedCount,
+    shortScriptsDeleted: scripts.deletedCount,
+    shortAssetsArchived: assets.modifiedCount,
+  };
+}
+
+async function getCourseVideos(user, courseId) {
+  const course = await loadCourse(courseId);
+  await assertCanAccessCourse(user, course);
+  const student = isStudent(user);
+  const videos = sortVideos(await collectScopedVideos(course, { onlyCompleted: student }));
+  let watched = new Set();
+  if (student) {
+    const enrollment = await findActiveEnrollment(user._id, course._id).lean();
+    watched = new Set((enrollment?.watchedVideoIds || []).map(String));
+  }
+  return videos.map((video) => ({
+    ...presentVideo(video, { courseId: course._id, forStudent: student }),
+    ...(student ? { watched: watched.has(String(video._id)) } : {}),
+  }));
+}
+
+async function loadScopedCompletedVideo(course, videoId) {
+  const id = assertObjectId(videoId, 'videoId');
+  const videos = await collectScopedVideos(course, { onlyCompleted: true });
+  const video = videos.find((v) => sameId(v._id, id));
+  if (!video) throw notFound('VIDEO_NOT_FOUND', '找不到影片');
+  return { video, videos };
+}
+
+/** FR: opening a video is a learning event (video_open) for students. */
+async function markVideoOpened(user, courseId, videoId) {
+  const course = await loadCourse(courseId);
+  await assertCanAccessCourse(user, course);
+  const { video } = await loadScopedCompletedVideo(course, videoId);
+  if (isStudent(user)) {
+    await recordUsage({ userId: user._id, courseId: course._id, event: USAGE_EVENTS.VIDEO_OPEN, metadata: { videoId: String(video._id) } });
+  }
+  return { recorded: isStudent(user) };
+}
+
+/**
+ * Records watch time and, once the student reached 80 % of the video (or the player says it
+ * ended), marks it watched. Course progress = watched completed videos / all completed videos.
+ */
+async function markVideoWatched(user, courseId, videoId, body = {}) {
+  const course = await loadCourse(courseId);
+  await assertCanAccessCourse(user, course);
+  const { video, videos } = await loadScopedCompletedVideo(course, videoId);
+  if (!isStudent(user)) return { recorded: false, watched: false, progress: null };
+  const watchedSec = Math.max(0, Math.min(Number(body.watchedSec) || 0, 6 * 3600));
+  const positionSec = Math.max(0, Number(body.positionSec) || 0);
+  const duration = Number(video.durationSec) || Number(body.durationSec) || 0;
+  const reached = body.completed === true || (duration > 0 && positionSec >= duration * WATCHED_RATIO);
+  if (watchedSec > 0) {
+    await recordUsage({
+      userId: user._id,
+      courseId: course._id,
+      event: USAGE_EVENTS.WATCH,
+      durationSec: Math.round(watchedSec),
+      metadata: { videoId: String(video._id), positionSec: Math.round(positionSec) },
+    });
+  }
+  const enrollment = await findActiveEnrollment(user._id, course._id);
+  if (!enrollment) throw forbidden('COURSE_ACCESS_DENIED', '沒有此課程的存取權限');
+  if (reached && !enrollment.watchedVideoIds.some((id) => sameId(id, video._id))) enrollment.watchedVideoIds.push(video._id);
+  const scope = new Set(videos.map((v) => String(v._id)));
+  const watchedInScope = enrollment.watchedVideoIds.filter((id) => scope.has(String(id))).length;
+  enrollment.progress = scope.size ? Math.round((watchedInScope / scope.size) * 100) : 0;
+  await enrollment.save();
+  return {
+    recorded: watchedSec > 0,
+    watched: enrollment.watchedVideoIds.some((id) => sameId(id, video._id)),
+    progress: enrollment.progress,
+  };
+}
+
+/** Teacher/admin: lists videos they may mount into a course (their own courses' primary videos). */
+async function listMountableVideos(user, courseId) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  const ownCourses = isAdmin(user)
+    ? await Course.find({ deletedAt: null, _id: { $ne: course._id } }).select('_id title').lean()
+    : await Course.find({ deletedAt: null, teacherId: user._id, _id: { $ne: course._id } }).select('_id title').lean();
+  const titleBy = new Map(ownCourses.map((c) => [String(c._id), c.title]));
+  const mounted = new Set((course.videoIds || []).map(String));
+  const videos = await Video.find({
+    courseId: { $in: ownCourses.map((c) => c._id) },
+    deletedAt: null,
+    'processing.status': VIDEO_PROCESSING_STATUSES.COMPLETED,
+  })
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .lean();
+  return videos.map((video) => ({
+    id: String(video._id),
+    title: video.title,
+    courseId: String(video.courseId),
+    courseTitle: titleBy.get(String(video.courseId)) || '',
+    mounted: mounted.has(String(video._id)),
+  }));
+}
+
+module.exports = {
+  presentCourse,
+  listCourses,
+  createCourse,
+  getCourse,
+  updateCourse,
+  deleteCourse,
+  getCourseVideos,
+  markVideoOpened,
+  markVideoWatched,
+  listMountableVideos,
+  sortVideos,
+};

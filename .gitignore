@@ -1,0 +1,27 @@
+# dependencies & toolchains
+node_modules/
+.tools/
+.venv/
+__pycache__/
+*.pyc
+
+# secrets & local config
+.env
+.env.*
+!.env.example
+
+# build output
+frontend/focus-flow/dist/
+coverage/
+
+# runtime data
+backend/uploads/
+STT_Whisper/work/
+STT_Whisper/models/
+*.log
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

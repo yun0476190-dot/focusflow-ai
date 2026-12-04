@@ -1,0 +1,25 @@
+'use strict';
+
+module.exports = {
+  User: require('./user.model'),
+  Avatar: require('./avatar.model'),
+  Course: require('./course.model'),
+  Enrollment: require('./enrollment.model'),
+  Video: require('./video.model'),
+  VideoBatch: require('./videoBatch.model'),
+  VideoSegment: require('./videoSegment.model'),
+  VideoSegmentParent: require('./videoSegmentParent.model'),
+  VideoSegmentVideo: require('./videoSegmentVideo.model'),
+  Question: require('./question.model'),
+  UsageLog: require('./usageLog.model'),
+  Faq: require('./faq.model'),
+  LineBindToken: require('./lineBindToken.model'),
+  Notification: require('./notification.model'),
+  Clip: require('./clip.model'),
+  Conversation: require('./conversation.model'),
+  Message: require('./message.model'),
+  ShortScript: require('./shortScript.model'),
+  ShortAsset: require('./shortAsset.model'),
+  Feedback: require('./feedback.model'),
+  FeedbackAttachment: require('./feedbackAttachment.model'),
+};

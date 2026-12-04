@@ -1,0 +1,142 @@
+'use strict';
+
+/**
+ * The documented API surface. `npm run docs:openapi` turns this table into openapi.yaml;
+ * tests/openapi.test.js fails when a route exists without documentation (or vice versa).
+ *
+ * auth: public | user | student | staff (teacher/admin) | admin | secret (X-Processing-Secret)
+ *       | line (X-Line-Signature) | media (?token=)
+ */
+module.exports = [
+  // system
+  ['GET', '/api/health', 'System', 'public', '存活與資料庫連線檢查'],
+  ['GET', '/api/config/public', 'System', 'public', '前端所需的非機密設定（LINE Basic ID、提問字數上限等）'],
+
+  // auth
+  ['POST', '/api/auth/register', 'Auth', 'public', '學生自行註冊（FR-01）', { name: '王小明', email: 'ming@example.com', password: 'Password123!' }],
+  ['POST', '/api/auth/login', 'Auth', 'public', '登入：鎖定檢查→帳密→停用→角色（FR-02）', { email: 'student@focusflow.local', password: 'Student1234!', role: 'student' }],
+  ['POST', '/api/auth/admin/login', 'Auth', 'public', '管理員入口登入', { email: 'admin@focusflow.local', password: 'Admin1234!' }],
+  ['POST', '/api/auth/password-reset/request', 'Auth', 'public', '寄送 6 位數重設驗證碼（不洩漏帳號是否存在）', { email: 'student@focusflow.local' }],
+  ['POST', '/api/auth/password-reset/confirm', 'Auth', 'public', '以驗證碼重設密碼', { email: 'student@focusflow.local', code: '123456', newPassword: 'Password123!' }],
+  ['POST', '/api/auth/logout', 'Auth', 'user', '登出（JWT 無狀態，前端丟棄 token）'],
+  ['GET', '/api/auth/me', 'Auth', 'user', '目前使用者'],
+  ['PATCH', '/api/auth/me', 'Auth', 'user', '更新姓名／Email（改 Email 需目前密碼）', { name: '新名字' }],
+  ['POST', '/api/auth/change-password', 'Auth', 'user', '變更密碼', { currentPassword: 'old', newPassword: 'Password123!' }],
+  ['PUT', '/api/auth/me/avatar', 'Auth', 'user', '上傳頭貼（multipart: avatar，≤1 MiB，檢查實際格式）', 'multipart'],
+  ['GET', '/api/auth/me/avatar', 'Auth', 'user', '取得頭貼圖片'],
+
+  // LINE
+  ['GET', '/api/line/webhook', 'LINE', 'public', 'Webhook 探測'],
+  ['POST', '/api/line/webhook', 'LINE', 'line', 'LINE Messaging API webhook（簽章驗證後立即回 200，非同步處理）'],
+  ['POST', '/api/line/bind-token', 'LINE', 'student', '產生 10 分鐘一次性綁定碼（可指定課程）', { courseId: '665f0c0f2a8b4c3d2e1f0a9b' }],
+  ['GET', '/api/line/status', 'LINE', 'student', 'LINE 綁定狀態與目前課程'],
+  ['DELETE', '/api/line/binding', 'LINE', 'student', '解除 LINE 綁定'],
+  ['PUT', '/api/line/active-course', 'LINE', 'student', '由網站切換 LINE 提問課程', { courseId: '665f0c0f2a8b4c3d2e1f0a9b' }],
+
+  // pipeline webhooks
+  ['POST', '/api/internal/videos/{videoId}/processing/start', 'Pipeline', 'secret', 'queued → processing（重送冪等）'],
+  ['POST', '/api/internal/videos/{videoId}/processing/complete', 'Pipeline', 'secret', 'processing → completed，清 FAQ、通知學生（重送冪等）', { durationSec: 1820 }],
+  ['POST', '/api/internal/videos/{videoId}/processing/fail', 'Pipeline', 'secret', 'queued|processing → failed（保留第一次原因）', { errorCode: 'STT_FAILED', errorMessage: 'Whisper 載入失敗' }],
+
+  // streams
+  ['GET', '/api/videos/{videoId}/stream', 'Videos', 'media', '以媒體 token 串流本機影片（支援 Range 206/416）'],
+  ['GET', '/api/shorts/{assetId}/stream', 'Shorts', 'media', '以媒體 token 串流短影片'],
+
+  // courses
+  ['GET', '/api/courses', 'Courses', 'user', '依角色列出課程（學生：已選且已發布）'],
+  ['POST', '/api/courses', 'Courses', 'staff', '建立課程（管理員需指定 teacherId）', { title: '資料庫系統', description: '...', status: 'draft' }],
+  ['GET', '/api/courses/{courseId}', 'Courses', 'user', '課程資訊'],
+  ['PATCH', '/api/courses/{courseId}', 'Courses', 'staff', '更新課程（狀態 draft/published/archived）', { status: 'published' }],
+  ['DELETE', '/api/courses/{courseId}', 'Courses', 'staff', '刪除課程與其影片、片段、對話、修課、FAQ（保留提問與使用紀錄）'],
+  ['GET', '/api/courses/{courseId}/videos', 'Courses', 'user', '課程影片（主影片＋掛載影片；學生只見已完成）'],
+  ['POST', '/api/courses/{courseId}/videos', 'Videos', 'staff', '上傳單支影片（multipart: video, subtitle?(.srt/.vtt), title, week, lesson；附字幕時略過語音辨識）', 'multipart'],
+  ['POST', '/api/courses/{courseId}/videos/link', 'Videos', 'staff', '以 YouTube 或影片網址新增（JSON；或 multipart: url, title, week, lesson, subtitle?(.srt/.vtt ≤5 MB)，附字幕時直接匯入、不下載影片）', { url: 'https://youtu.be/xxxxxxxxxxx', title: '第一講' }],
+  ['GET', '/api/courses/{courseId}/videos/mountable', 'Videos', 'staff', '可掛載的自有影片'],
+  ['POST', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '掛載其他課程的影片'],
+  ['DELETE', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '取消掛載'],
+  ['POST', '/api/courses/{courseId}/videos/{videoId}/open', 'Learning', 'user', '記錄開啟影片（video_open）'],
+  ['POST', '/api/courses/{courseId}/videos/{videoId}/progress', 'Learning', 'user', '回報觀看秒數與位置；達 80% 視為看完並更新進度', { watchedSec: 30, positionSec: 300, completed: false }],
+  ['POST', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '批次上傳（multipart: videos[≤10], titles JSON 陣列）', 'multipart'],
+  ['GET', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '最近的批次'],
+  ['GET', '/api/courses/{courseId}/enrollments', 'Enrollments', 'staff', '修課名單'],
+  ['POST', '/api/courses/{courseId}/enrollments', 'Enrollments', 'staff', '以 Email 加入學生', { email: 'student@focusflow.local' }],
+  ['POST', '/api/courses/{courseId}/enrollments/import', 'Enrollments', 'staff', 'CSV 匯入（姓名, Email, 學號；新帳號密碼為學號）', 'multipart'],
+  ['DELETE', '/api/courses/{courseId}/enrollments/{studentId}', 'Enrollments', 'staff', '撤銷修課（同時清除 LINE 課程範圍）'],
+  ['GET', '/api/courses/{courseId}/faqs', 'QA', 'staff', 'FAQ 快取內容與命中數'],
+  ['DELETE', '/api/courses/{courseId}/faqs', 'QA', 'staff', '清除課程 FAQ 快取'],
+  ['GET', '/api/courses/{courseId}/conversations', 'Conversations', 'user', '我的對話'],
+  ['POST', '/api/courses/{courseId}/conversations', 'Conversations', 'user', '新增對話', { title: '期中複習' }],
+  ['GET', '/api/courses/{courseId}/short-scripts/topics', 'Short scripts', 'staff', '由學生提問聚類出的候選主題（功能旗標）'],
+  ['GET', '/api/courses/{courseId}/short-scripts', 'Short scripts', 'staff', '短影片腳本列表'],
+  ['POST', '/api/courses/{courseId}/short-scripts', 'Short scripts', 'staff', '建立腳本並凍結證據 E1..En', { topic: '索引是不是越多越好' }],
+  ['GET', '/api/courses/{courseId}/shorts', 'Shorts', 'staff', '課程短影片（所有狀態）'],
+  ['POST', '/api/courses/{courseId}/shorts', 'Shorts', 'staff', '上傳短影片成品（multipart: file, title, scriptId, aiDisclosureConfirmed, consentConfirmed）', 'multipart'],
+
+  // batches
+  ['GET', '/api/video-batches/{batchId}', 'Videos', 'staff', '批次狀態（由各影片狀態推導）'],
+  ['POST', '/api/video-batches/{batchId}/retry', 'Videos', 'staff', '重試批次中失敗的影片'],
+
+  // videos
+  ['GET', '/api/videos/{videoId}', 'Videos', 'user', '影片資訊'],
+  ['PATCH', '/api/videos/{videoId}', 'Videos', 'staff', '更新標題／週次', { title: '第一講（修訂）', week: 1, lesson: 2 }],
+  ['DELETE', '/api/videos/{videoId}', 'Videos', 'staff', '刪除影片（先清 FAQ，失敗則 503 不刪）'],
+  ['GET', '/api/videos/{videoId}/transcript', 'Videos', 'user', '逐字稿片段'],
+  ['GET', '/api/videos/{videoId}/processing', 'Videos', 'staff', '處理狀態、片段數與佇列'],
+  ['POST', '/api/videos/{videoId}/processing/retry', 'Videos', 'staff', 'failed → queued'],
+  ['POST', '/api/videos/{videoId}/youtube/retry', 'Videos', 'staff', '重試 YouTube 上傳（僅 retrySafe）'],
+  ['POST', '/api/videos/{videoId}/media-token', 'Videos', 'user', '取得本機影片播放 token'],
+
+  // QA
+  ['POST', '/api/qa/ask', 'QA', 'user', 'AI 問答（UC-04）：檢索課程片段並附影片時間點', { courseId: '665f0c0f2a8b4c3d2e1f0a9b', question: '外來鍵的作用是什麼？' }],
+  ['GET', '/api/qa/quota', 'QA', 'user', '今日提問額度'],
+  ['GET', '/api/qa/history', 'QA', 'user', '我的提問紀錄'],
+  ['GET', '/api/conversations/{conversationId}/messages', 'Conversations', 'user', '對話訊息'],
+  ['POST', '/api/conversations/{conversationId}/messages', 'Conversations', 'user', '在對話中提問（含追問改寫）', { content: '那它的缺點呢？' }],
+  ['POST', '/api/conversations/{conversationId}/messages/{messageId}/retry', 'Conversations', 'user', '重試失敗的回答'],
+  ['PATCH', '/api/conversations/{conversationId}', 'Conversations', 'user', '重新命名對話', { title: '期末複習' }],
+  ['DELETE', '/api/conversations/{conversationId}', 'Conversations', 'user', '刪除對話'],
+
+  // notifications & stats
+  ['GET', '/api/notifications', 'Notifications', 'user', '通知（cursor 分頁，含未讀數）'],
+  ['POST', '/api/notifications/read-all', 'Notifications', 'user', '全部標為已讀'],
+  ['POST', '/api/notifications/{notificationId}/read', 'Notifications', 'user', '標為已讀'],
+  ['GET', '/api/stats/student', 'Stats', 'student', '學生學習摘要'],
+  ['GET', '/api/stats/teacher', 'Stats', 'staff', '教師儀表板（?courseId= 單一課程詳情）'],
+
+  // short scripts
+  ['GET', '/api/short-scripts/{scriptId}', 'Short scripts', 'staff', '腳本詳情與版本'],
+  ['POST', '/api/short-scripts/{scriptId}/generate', 'Short scripts', 'staff', '產生新版本（retrieval 回饋會重抓證據）', { feedback: '開場更口語', feedbackType: 'narrative' }],
+  ['POST', '/api/short-scripts/{scriptId}/review', 'Short scripts', 'staff', '核准或要求修改', { decision: 'approve', versionNo: 2 }],
+  ['POST', '/api/short-scripts/{scriptId}/dismiss', 'Short scripts', 'staff', '捨棄腳本', { reason: '主題重複' }],
+  ['POST', '/api/short-scripts/{scriptId}/restore', 'Short scripts', 'staff', '還原捨棄的腳本'],
+
+  // shorts
+  ['GET', '/api/shorts/wall', 'Shorts', 'user', '短影片牆（已發布、可播放）'],
+  ['GET', '/api/youtube/shorts', 'Shorts', 'user', '短影片牆（相容路徑）'],
+  ['GET', '/api/shorts/{assetId}', 'Shorts', 'staff', '短影片詳情'],
+  ['PUT', '/api/shorts/{assetId}/file', 'Shorts', 'staff', '更換檔案（新世代，需重新審核）', 'multipart'],
+  ['POST', '/api/shorts/{assetId}/review', 'Shorts', 'staff', '審核指定世代（STALE / CONFLICT 保護）', { decision: 'reject', generationVersion: 1, reasons: [{ code: 'subtitleIssue', note: '字幕錯字' }] }],
+  ['POST', '/api/shorts/{assetId}/publish', 'Shorts', 'staff', '發布至 YouTube（需已核准目前世代）', { generationVersion: 2, privacyStatus: 'unlisted' }],
+  ['POST', '/api/shorts/{assetId}/archive', 'Shorts', 'staff', '封存（YouTube 轉私人）', { reason: '內容過時' }],
+  ['POST', '/api/shorts/{assetId}/unarchive', 'Shorts', 'staff', '解除封存'],
+  ['POST', '/api/shorts/{assetId}/media-token', 'Shorts', 'user', '取得短影片播放 token'],
+
+  // feedback
+  ['POST', '/api/feedback', 'Feedback', 'user', '問題回報（multipart: category, severity, description, attachments≤3）', 'multipart'],
+  ['GET', '/api/feedback/mine', 'Feedback', 'user', '我的回報'],
+  ['GET', '/api/feedback/attachments/{attachmentId}', 'Feedback', 'user', '回報截圖（本人或管理員）'],
+
+  // admin
+  ['GET', '/api/admin/stats', 'Admin', 'admin', '系統總覽'],
+  ['GET', '/api/admin/users', 'Admin', 'admin', '使用者列表（role / q / status / page）'],
+  ['POST', '/api/admin/users', 'Admin', 'admin', '建立任意角色帳號', { name: '王老師', email: 't@example.com', password: 'Password123!', role: 'teacher' }],
+  ['PATCH', '/api/admin/users/{userId}', 'Admin', 'admin', '修改角色／停用／每日上限／重設密碼', { isActive: false, dailyAskLimitOverride: 10 }],
+  ['GET', '/api/admin/videos', 'Admin', 'admin', '全部影片與處理狀態'],
+  ['GET', '/api/admin/events', 'Admin', 'admin', '使用事件紀錄'],
+  ['GET', '/api/admin/questions', 'Admin', 'admin', '全部提問紀錄'],
+  ['GET', '/api/admin/system-status', 'Admin', 'admin', '整合服務狀態與警告'],
+  ['POST', '/api/admin/notifications', 'Admin', 'admin', '系統公告（推播給所有啟用中的學生）', { title: '系統維護', content: '今晚 23:00 維護 30 分鐘', urgent: true }],
+  ['GET', '/api/admin/feedback', 'Admin', 'admin', '問題回報列表'],
+  ['PATCH', '/api/admin/feedback/{feedbackId}', 'Admin', 'admin', '更新回報狀態與備註', { status: 'resolved', adminNote: '已修正' }],
+  ['POST', '/api/admin/shorts/sync', 'Admin', 'admin', '立即同步短影片的 YouTube 可用性'],
+];

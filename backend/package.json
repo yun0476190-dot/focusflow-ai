@@ -1,0 +1,40 @@
+{
+  "name": "focusflow-backend",
+  "version": "2.0.0",
+  "private": true,
+  "description": "FocusFlow AI - course video Q&A backend (Express + Mongoose)",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
+    "seed": "node src/scripts/seedDemo.js",
+    "seed:reset": "node src/scripts/seedDemo.js --reset",
+    "db:ensure-indexes": "node src/scripts/ensureIndexes.js",
+    "db:ensure-vector-indexes": "node src/scripts/ensureVectorIndexes.js",
+    "db:import-students": "node src/scripts/importStudents.js",
+    "report:pilot-usage": "node src/scripts/pilotUsageReport.js",
+    "docs:openapi": "node src/scripts/buildOpenApi.js",
+    "fixtures:update": "node tests/fixtures/updateMockEmbeddingFixture.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "js-yaml": "^4.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "morgan": "^1.10.0",
+    "multer": "^2.0.0",
+    "nodemailer": "^6.10.1",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.1.4",
+    "nodemon": "^3.1.9"
+  }
+}
