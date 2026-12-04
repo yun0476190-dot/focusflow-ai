@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
 import { statusTone } from '../lib/format.js';
 
@@ -175,7 +176,10 @@ export function Modal({ open, title, onClose, children, footer, wide = false }) 
     };
   }, [open]);
   if (!open) return null;
-  return (
+  // Rendered into <body>: an ancestor with backdrop-filter/transform (the sticky topbar
+  // hosting the issue-report and broadcast buttons) would otherwise become the containing
+  // block of the fixed backdrop and squeeze it to the bar's 60px height.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}>
       <div className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={panel} tabIndex={-1}>
         <header className="modal-head">
@@ -187,7 +191,8 @@ export function Modal({ open, title, onClose, children, footer, wide = false }) 
         <div className="modal-body">{children}</div>
         {footer ? <footer className="modal-foot">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

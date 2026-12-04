@@ -576,6 +576,8 @@ input[type='file'].input {
 .modal {
   width: min(520px, 100%);
   max-height: calc(100vh - 32px);
+  /* Dynamic viewport: shrinks with the on-screen keyboard, so the focused field stays visible. */
+  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
   background: var(--surface-1);

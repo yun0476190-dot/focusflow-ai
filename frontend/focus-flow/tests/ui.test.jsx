@@ -122,6 +122,8 @@ describe('dialogs', () => {
       </FeedbackProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: '回報問題' }));
+    // Portaled to <body>, outside the topbar whose backdrop-filter would trap a fixed overlay.
+    expect(document.querySelector('.modal-backdrop').parentElement).toBe(document.body);
     const description = screen.getByLabelText(/問題描述/);
     description.focus();
     let typed = '';
