@@ -127,6 +127,7 @@ async function generateAnswer({ question, courseTitle, hits, videosById, history
       model: 'extractive-v1',
       usage: NO_USAGE,
       fallback: error.code,
+      attempts: error.attempts || [],
     };
   }
   const parsed = llm.parseModelJson(result.text);
@@ -145,7 +146,7 @@ async function generateAnswer({ question, courseTitle, hits, videosById, history
     answer = NO_ANSWER_TEXT;
     used = [];
   }
-  return { answer, usedLabels: used, labeled, noAnswer, provider: result.provider, model: result.model, usage: result.usage };
+  return { answer, usedLabels: used, labeled, noAnswer, provider: result.provider, model: result.model, usage: result.usage, attempts: result.attempts || [] };
 }
 
 /** Citations = the used segments (in model order), capped by QA_CITATION_LIMIT. */

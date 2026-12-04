@@ -119,7 +119,12 @@ async function recordFailure({ user, course, question, source, error, runtime })
       source,
       matches: [],
       citations: [],
-      runtime: { ...runtime, errorCode: error.code || 'INTERNAL_ERROR', errorMessage: truncate(error.message, 200) },
+      runtime: {
+        ...runtime,
+        errorCode: error.code || 'INTERNAL_ERROR',
+        errorMessage: truncate(error.message, 200),
+        ...(error.attempts?.length ? { answerAttempts: error.attempts } : {}),
+      },
     });
   } catch (recordError) {
     logger.error('question_failure_record_failed', { error: recordError.message });
@@ -238,6 +243,7 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
         provider: generation.provider,
         model: generation.model,
         answerFallback: generation.fallback || null,
+        answerAttempts: generation.attempts?.length ? generation.attempts : undefined,
         retrievalMethod: retrieval.method,
         parentIds: retrieval.parentIds,
         hitCount: retrieval.hits.length,

@@ -92,6 +92,8 @@ test('every model overloaded: students get an extractive answer, it is not cache
   const stored = await h.models.Question.findById(res.body.data.questionId).lean();
   assert.equal(stored.runtime.answerFallback, 'ANSWER_GENERATION_FAILED');
   assert.equal(stored.runtime.provider, 'template');
+  assert.deepEqual(stored.runtime.answerAttempts.map((a) => [a.model, a.status]), [['model-a', 503], ['model-b', 503]]);
+  assert.match(stored.runtime.answerAttempts[0].message, /high demand/);
   assert.equal(await h.models.Faq.countDocuments(), 0, 'fallback answers never enter the FAQ cache');
 
   // Model back: the same question is answered by the model, not by a cached fallback.

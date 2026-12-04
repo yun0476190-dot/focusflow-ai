@@ -54,6 +54,7 @@ async function postJson(url, headers, body, timeoutMs) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = upstreamError(payload.error?.message || `HTTP ${response.status}`, response.status);
+    error.upstreamStatus = response.status;
     throw retryable(error, ![401, 403].includes(response.status));
   }
   return payload;
@@ -72,19 +73,27 @@ function geminiModelChain() {
 async function generateWithGemini(options) {
   if (!env.geminiApiKey) throw new AppError(503, 'ANSWER_PROVIDER_NOT_CONFIGURED', '尚未設定 GEMINI_API_KEY');
   const deadline = Date.now() + options.timeoutMs;
+  // Every failed model, kept on the result/error so question records show why (admin view).
+  const attempts = [];
   let lastError = null;
   for (const model of geminiModelChain()) {
     const remaining = deadline - Date.now();
     if (remaining < 1500) break;
+    const startedAt = Date.now();
     try {
-      return await generateWithGeminiModel(model, options, Math.min(remaining, env.answer.attemptTimeoutMs));
+      const result = await generateWithGeminiModel(model, options, Math.min(remaining, env.answer.attemptTimeoutMs));
+      if (attempts.length) result.attempts = attempts;
+      return result;
     } catch (error) {
       lastError = error;
-      if (!error.retryable) throw error;
+      attempts.push({ model, code: error.code, status: error.upstreamStatus || null, ms: Date.now() - startedAt, message: String(error.message).slice(0, 240) });
+      if (!error.retryable) break;
       logger.warn('answer_model_unavailable', { model, code: error.code, error: error.message });
     }
   }
-  throw lastError || timeoutError();
+  const error = lastError || timeoutError();
+  error.attempts = attempts;
+  throw error;
 }
 
 async function generateWithGeminiModel(model, { system, messages, json, schema, temperature }, timeoutMs) {
