@@ -98,7 +98,7 @@ pip install -r requirements.txt
 
 ```bash
 cd backend && npm test                                  # 68 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
-cd frontend/focus-flow && npm test && npm run build     # 16 項：API 客戶端、路由、圖表、登入流程
+cd frontend/focus-flow && npm test && npm run build     # 17 項：API 客戶端、路由、圖表、登入流程
 cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字幕匯入、正規化、與 JS 的嵌入向量一致性
 ```
 

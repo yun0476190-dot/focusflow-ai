@@ -112,3 +112,25 @@ describe('app', () => {
     await waitFor(() => expect(screen.getByText('找不到這個頁面')).toBeTruthy());
   });
 });
+
+describe('dialogs', () => {
+  test('typing in a dialog keeps focus in the field (issue report description)', async () => {
+    const { IssueReportLauncher } = await import('../src/components/IssueReport.jsx');
+    render(
+      <FeedbackProvider>
+        <IssueReportLauncher />
+      </FeedbackProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '回報問題' }));
+    const description = screen.getByLabelText(/問題描述/);
+    description.focus();
+    let typed = '';
+    for (const char of '影片無法播放') {
+      typed += char;
+      fireEvent.change(description, { target: { value: typed } });
+      expect(document.activeElement).toBe(description);
+    }
+    expect(description.value).toBe('影片無法播放');
+    expect(screen.getByText(/6\/2000/)).toBeTruthy();
+  });
+});

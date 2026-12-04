@@ -151,11 +151,18 @@ export function Field({ label, hint, error, children, required }) {
 
 export function Modal({ open, title, onClose, children, footer, wide = false }) {
   const panel = useRef(null);
+  // Callers pass inline handlers (a new function on every keystroke). The open/focus effect
+  // must run only when `open` changes, or each re-render would move focus back to the first
+  // field and break typing (and Chinese IME composition) in the dialog.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
   useEffect(() => {
     if (!open) return undefined;
     const previous = document.activeElement;
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose?.();
+      if (event.key === 'Escape') onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKey);
     const focusable = panel.current?.querySelector('input, textarea, select, button:not(.modal-close)');
@@ -166,7 +173,7 @@ export function Modal({ open, title, onClose, children, footer, wide = false }) 
       document.body.classList.remove('modal-open');
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}>
