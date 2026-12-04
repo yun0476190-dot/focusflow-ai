@@ -53,6 +53,12 @@ const env = {
   mongodbUri: str('MONGODB_URI', 'memory'),
   mongodbDbName: str('MONGODB_DB_NAME', 'focusflow'),
   demoSeedEnabled: bool('DEMO_SEED_ENABLED', false),
+  // Ping our own public URL so a free Render service never spins down (see keepAlive.service).
+  keepAlive: {
+    enabled: bool('KEEP_AWAKE', false),
+    url: str('KEEP_ALIVE_URL', ''), // default: $RENDER_EXTERNAL_URL/api/health
+    intervalMinutes: int('KEEP_ALIVE_INTERVAL_MINUTES', 10),
+  },
   // Production demo seeding never uses the published admin password: it must come from here.
   demoAdminPassword: str('DEMO_ADMIN_PASSWORD', ''),
 

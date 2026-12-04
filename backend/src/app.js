@@ -10,6 +10,7 @@ const { buildCorsOptions } = require('./config/cors');
 const { securityHeaders } = require('./middleware/securityHeaders.middleware');
 const { errorHandler, notFoundHandler } = require('./middleware/error.middleware');
 const { router } = require('./routes');
+const { KEEP_ALIVE_HEADER } = require('./services/keepAlive.service');
 
 const OPENAPI_PATH = path.join(__dirname, 'docs', 'openapi.yaml');
 const FRONTEND_DIST = path.join(repoRoot, 'frontend', 'focus-flow', 'dist');
@@ -56,7 +57,10 @@ function createApp() {
     }),
   );
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
-  if (!env.isTest) app.use(morgan(env.isProduction ? 'combined' : 'dev'));
+  if (!env.isTest) {
+    // Keep-alive pings every 10 minutes would only clutter the access log.
+    app.use(morgan(env.isProduction ? 'combined' : 'dev', { skip: (req) => Boolean(req.headers[KEEP_ALIVE_HEADER]) }));
+  }
 
   mountApiDocs(app);
   app.use('/api', router);

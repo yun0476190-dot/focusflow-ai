@@ -97,7 +97,7 @@ pip install -r requirements.txt
 ## 測試
 
 ```bash
-cd backend && npm test                                  # 66 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
+cd backend && npm test                                  # 68 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
 cd frontend/focus-flow && npm test && npm run build     # 16 項：API 客戶端、路由、圖表、登入流程
 cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字幕匯入、正規化、與 JS 的嵌入向量一致性
 ```
@@ -123,7 +123,7 @@ cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字�
 
 | 限制 | 影響 | 對策 |
 |---|---|---|
-| 閒置 15 分鐘會休眠 | 下一次開啟要等約 1 分鐘 | 展示前先開一次網站 |
+| 閒置 15 分鐘會休眠 | 下一次開啟要等約 1 分鐘 | `render.yaml` 已設 `KEEP_AWAKE=true`：服務每 10 分鐘連一次自己的網址，不會休眠。代價是整個月都在執行（約 744 小時，免費額度每月 750 小時），同一個 Render 帳號只夠一個服務這樣做 |
 | 硬碟不保存 | 上傳的影片檔在休眠或重新部署後消失（逐字稿與問答在 Atlas，不受影響） | 用「以網址新增」加入 YouTube 影片 |
 | 沒有 Whisper 語音辨識 | 影片必須附 .srt / .vtt 字幕才能建立逐字稿 | 「以網址新增」與「上傳影片檔」都可以附字幕 |
 | `MAIL_TRANSPORT=console` | 忘記密碼的驗證碼只寫在 Render 的 Logs | 需要時改設 SMTP（見 `.env.example`） |

@@ -58,3 +58,8 @@ services:
       # The free instance has a small ephemeral disk: uploaded files vanish when it sleeps.
       - key: MAX_VIDEO_SIZE_MB
         value: "100"
+      # Ping our own URL every 10 minutes so the free service never spins down (no ~1 min
+      # wait for the first visitor). Uses ~744 of the 750 free instance hours a month:
+      # only one service per workspace can do this.
+      - key: KEEP_AWAKE
+        value: "true"

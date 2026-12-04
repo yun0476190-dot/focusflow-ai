@@ -49,6 +49,8 @@ async function start() {
   server.requestTimeout = 30 * 60 * 1000;
   server.headersTimeout = 65 * 1000;
   runBootRecovery().catch((error) => logger.error('boot_recovery_crashed', { error: error.message }));
+  const { startKeepAlive, keepAliveUrl } = require('./services/keepAlive.service');
+  startKeepAlive({ url: keepAliveUrl(env), intervalMinutes: env.keepAlive.intervalMinutes, logger });
 
   const shutdown = async (signal) => {
     logger.info('shutdown', { signal });
