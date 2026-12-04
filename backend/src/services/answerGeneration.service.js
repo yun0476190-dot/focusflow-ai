@@ -5,8 +5,13 @@ const { formatTimestamp } = require('../utils/time');
 const { truncate } = require('../utils/textEncoding');
 const llm = require('./llmClient.service');
 const { contentFeatures } = require('../utils/mockEmbedding');
+const logger = require('../utils/logger');
 
 const NO_ANSWER_TEXT = '目前資料庫片段不足以回答這個問題。';
+const FALLBACK_NOTICE = '（AI 助教目前忙碌，以下直接摘錄課程影片的相關片段。）';
+/** Provider outages that the extractive answer can cover; config errors still surface. */
+const OUTAGE_CODES = new Set(['ANSWER_GENERATION_FAILED', 'ANSWER_GENERATION_TIMEOUT', 'ANSWER_PROVIDER_RATE_LIMITED']);
+const NO_USAGE = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 
 const ANSWER_SCHEMA = {
   type: 'OBJECT',
@@ -103,7 +108,27 @@ async function generateAnswer({ question, courseTitle, hits, videosById, history
     ...history.slice(-env.qa.maxConversationTurns * 2).map((m) => ({ role: m.role, content: truncate(m.content, 600) })),
     { role: 'user', content: buildUserPrompt(question, labeled) },
   ];
-  const result = await llm.generate({ system: buildSystemPrompt(courseTitle), messages, json: true, schema: ANSWER_SCHEMA });
+  let result;
+  try {
+    result = await llm.generate({ system: buildSystemPrompt(courseTitle), messages, json: true, schema: ANSWER_SCHEMA });
+  } catch (error) {
+    if (!env.answer.templateFallback || !OUTAGE_CODES.has(error.code)) throw error;
+    // Every model failed: still answer from the transcript (never invents content), and say
+    // so. Nothing relevant to quote -> keep the outage error (failed questions cost no quota).
+    const { answer, used } = generateTemplateAnswer(labeled, question);
+    if (!used.length) throw error;
+    logger.warn('answer_template_fallback', { code: error.code, error: error.message });
+    return {
+      answer: `${FALLBACK_NOTICE}\n${answer}`,
+      usedLabels: used,
+      labeled,
+      noAnswer: false,
+      provider: 'template',
+      model: 'extractive-v1',
+      usage: NO_USAGE,
+      fallback: error.code,
+    };
+  }
   const parsed = llm.parseModelJson(result.text);
   let answer;
   let used;

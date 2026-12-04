@@ -42,7 +42,11 @@ services:
       - key: ANSWER_PROVIDER
         value: gemini
       - key: ANSWER_MODEL
-        value: gemini-3.8-flash
+        value: gemini-3.5-flash-lite
+      # Free-tier models are often "experiencing high demand": try the next one, then
+      # quote the transcript (ANSWER_TEMPLATE_FALLBACK, on by default).
+      - key: ANSWER_FALLBACK_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.8-flash
       - key: QA_VECTOR_SEARCH_MODE
         value: memory
       - key: SHORT_SCRIPT_AUTOMATION_ENABLED

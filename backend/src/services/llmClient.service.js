@@ -2,6 +2,7 @@
 
 const { env } = require('../config/env');
 const { AppError } = require('../utils/appError');
+const logger = require('../utils/logger');
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
@@ -27,6 +28,16 @@ function upstreamError(message, status) {
   return new AppError(502, 'ANSWER_GENERATION_FAILED', `AI 回答產生失敗：${message}`);
 }
 
+/**
+ * Marks whether another model (or a later try) may succeed: overloads, rate limits, timeouts,
+ * network errors and unknown/retired models are retryable; a rejected key or a blocked
+ * location (401/403) is not.
+ */
+function retryable(error, retry) {
+  error.retryable = retry;
+  return error;
+}
+
 async function postJson(url, headers, body, timeoutMs) {
   let response;
   try {
@@ -37,17 +48,46 @@ async function postJson(url, headers, body, timeoutMs) {
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw timeoutError();
-    throw upstreamError(error.message);
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw retryable(timeoutError(), true);
+    throw retryable(upstreamError(error.message), true);
   }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw upstreamError(payload.error?.message || `HTTP ${response.status}`, response.status);
+  if (!response.ok) {
+    const error = upstreamError(payload.error?.message || `HTTP ${response.status}`, response.status);
+    throw retryable(error, ![401, 403].includes(response.status));
+  }
   return payload;
 }
 
-async function generateWithGemini({ system, messages, json, schema, temperature, timeoutMs }) {
+/** ANSWER_MODEL first, then ANSWER_FALLBACK_MODELS, without duplicates. */
+function geminiModelChain() {
+  const chain = [env.answer.model, ...env.answer.fallbackModels].map((m) => String(m || '').replace(/^models\//, '').trim()).filter(Boolean);
+  return [...new Set(chain)];
+}
+
+/**
+ * Tries each model of the chain within one overall budget (timeoutMs); each model gets at
+ * most ANSWER_ATTEMPT_TIMEOUT_MS. Free-tier models are often "experiencing high demand".
+ */
+async function generateWithGemini(options) {
   if (!env.geminiApiKey) throw new AppError(503, 'ANSWER_PROVIDER_NOT_CONFIGURED', '尚未設定 GEMINI_API_KEY');
-  const model = env.answer.model.replace(/^models\//, '');
+  const deadline = Date.now() + options.timeoutMs;
+  let lastError = null;
+  for (const model of geminiModelChain()) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) break;
+    try {
+      return await generateWithGeminiModel(model, options, Math.min(remaining, env.answer.attemptTimeoutMs));
+    } catch (error) {
+      lastError = error;
+      if (!error.retryable) throw error;
+      logger.warn('answer_model_unavailable', { model, code: error.code, error: error.message });
+    }
+  }
+  throw lastError || timeoutError();
+}
+
+async function generateWithGeminiModel(model, { system, messages, json, schema, temperature }, timeoutMs) {
   const generationConfig = { temperature };
   if (json) {
     generationConfig.responseMimeType = 'application/json';
@@ -67,7 +107,7 @@ async function generateWithGemini({ system, messages, json, schema, temperature,
   const text = (candidate?.content?.parts || []).map((part) => part.text || '').join('').trim();
   if (!text) {
     const reason = candidate?.finishReason || payload.promptFeedback?.blockReason || 'EMPTY';
-    throw upstreamError(`模型沒有回傳內容（${reason}）`);
+    throw retryable(upstreamError(`模型沒有回傳內容（${reason}）`), true);
   }
   const usage = payload.usageMetadata || {};
   return {
@@ -147,4 +187,4 @@ function estimateTokens(text) {
   return Math.ceil(cjk * 1.1 + (value.length - cjk) / 4);
 }
 
-module.exports = { generate, parseModelJson, activeModel, isModelProvider, estimateTokens };
+module.exports = { generate, parseModelJson, activeModel, isModelProvider, estimateTokens, geminiModelChain };

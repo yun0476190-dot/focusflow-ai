@@ -97,7 +97,7 @@ pip install -r requirements.txt
 ## 測試
 
 ```bash
-cd backend && npm test                                  # 61 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
+cd backend && npm test                                  # 66 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
 cd frontend/focus-flow && npm test && npm run build     # 16 項：API 客戶端、路由、圖表、登入流程
 cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字幕匯入、正規化、與 JS 的嵌入向量一致性
 ```
@@ -127,6 +127,7 @@ cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字�
 | 硬碟不保存 | 上傳的影片檔在休眠或重新部署後消失（逐字稿與問答在 Atlas，不受影響） | 用「以網址新增」加入 YouTube 影片 |
 | 沒有 Whisper 語音辨識 | 影片必須附 .srt / .vtt 字幕才能建立逐字稿 | 「以網址新增」與「上傳影片檔」都可以附字幕 |
 | `MAIL_TRANSPORT=console` | 忘記密碼的驗證碼只寫在 Render 的 Logs | 需要時改設 SMTP（見 `.env.example`） |
+| Gemini 免費模型常「experiencing high demand」 | 個別提問變慢或失敗 | 自動依序改用 `ANSWER_FALLBACK_MODELS`；全部失敗時直接摘錄逐字稿回答（標示「AI 助教目前忙碌」，不寫入 FAQ 快取）；找不到可摘錄的片段才回報錯誤，且不扣提問次數 |
 
 LINE 助教：在 Render 的 Environment 加上 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_BASIC_ID`，並把 LINE Developers 的 Webhook URL 設為 `https://你的網址/api/line/webhook`。
 

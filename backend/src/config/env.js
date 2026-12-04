@@ -115,10 +115,15 @@ const env = {
 
   answer: {
     provider: str('ANSWER_PROVIDER', 'template'), // template | gemini | openai
-    model: str('ANSWER_MODEL', 'gemini-3.8-flash'),
+    model: str('ANSWER_MODEL', 'gemini-3.5-flash-lite'),
+    // Tried in order when the model above is overloaded, times out or is retired.
+    fallbackModels: list('ANSWER_FALLBACK_MODELS', ['gemini-3.5-flash-lite', 'gemini-3.8-flash']),
     openaiModel: str('OPENAI_ANSWER_MODEL', 'gpt-4o-mini'),
     temperature: float('ANSWER_TEMPERATURE', 0.2),
-    timeoutMs: int('ANSWER_TIMEOUT_MS', 45_000),
+    timeoutMs: int('ANSWER_TIMEOUT_MS', 45_000), // whole budget, all models together
+    attemptTimeoutMs: int('ANSWER_ATTEMPT_TIMEOUT_MS', 20_000), // one model
+    // When every model fails, answer extractively from the transcript instead of erroring.
+    templateFallback: bool('ANSWER_TEMPLATE_FALLBACK', true),
   },
 
   geminiApiKey: str('GEMINI_API_KEY', ''),

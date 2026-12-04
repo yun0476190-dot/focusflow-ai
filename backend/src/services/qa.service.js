@@ -237,6 +237,7 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
       extra: {
         provider: generation.provider,
         model: generation.model,
+        answerFallback: generation.fallback || null,
         retrievalMethod: retrieval.method,
         parentIds: retrieval.parentIds,
         hitCount: retrieval.hits.length,
@@ -246,7 +247,8 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
         tokens,
       },
     });
-    if (useCache && answered && normalized) {
+    // A fallback answer must not be served from the FAQ cache once the model is back.
+    if (useCache && answered && normalized && !generation.fallback) {
       await faqCache
         .saveFaqEntry({ courseId: course._id, question, normalizedQuestion: normalized, answer, matches: citations, questionEmbedding: vector })
         .catch((error) => logger.warn('faq_save_failed', { error: error.message }));
