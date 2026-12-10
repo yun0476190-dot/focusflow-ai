@@ -31,6 +31,9 @@ module.exports = {
   retryMessage: asyncHandler(async (req, res) => {
     sendSuccess(res, await conversationService.retryMessage(req.user, req.params.conversationId, req.params.messageId));
   }),
+  rateMessage: asyncHandler(async (req, res) => {
+    sendSuccess(res, await conversationService.rateMessage(req.user, req.params.conversationId, req.params.messageId, req.body || {}));
+  }),
   renameConversation: asyncHandler(async (req, res) => {
     sendSuccess(res, await conversationService.renameConversation(req.user, req.params.conversationId, req.body || {}));
   }),

@@ -41,6 +41,7 @@ const { signAccessToken } = require('../src/services/auth.service');
 const { mockEmbed } = require('../src/utils/mockEmbedding');
 const { env } = require('../src/config/env');
 const { resetLoginThrottle } = require('../src/services/loginThrottle.service');
+const { resetJoinThrottle } = require('../src/services/enrollment.service');
 
 let server = null;
 let base = null;
@@ -65,6 +66,7 @@ async function stopServer() {
 async function resetDb() {
   await Promise.all(Object.values(models).map((model) => model.deleteMany({})));
   if (typeof resetLoginThrottle === 'function') resetLoginThrottle();
+  resetJoinThrottle();
 }
 
 /**

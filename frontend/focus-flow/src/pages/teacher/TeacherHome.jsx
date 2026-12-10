@@ -1,15 +1,21 @@
+import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle } from '../../lib/hooks.js';
 import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { COURSE_STATUS_LABELS, formatDuration, formatPercent, formatRelative } from '../../lib/format.js';
-import { Badge, Card, Empty, ErrorBox, Meter, PageHeader, Spinner, StatTile } from '../../components/ui.jsx';
+import { Badge, Button, Card, Empty, ErrorBox, Meter, PageHeader, Spinner, StatTile, useToast } from '../../components/ui.jsx';
 import { DailyQuestionsChart, RankBars } from '../../components/Charts.jsx';
 
 function QuestionTiles({ questions }) {
   return (
     <>
       <StatTile icon="chat" label="累計提問" value={questions.total} hint={`網站 ${questions.fromWeb}・LINE ${questions.fromLine}`} />
-      <StatTile icon="check" label="回答率" value={formatPercent(questions.answerRate)} hint={`資料不足 ${questions.noMatch} 題`} />
+      <StatTile
+        icon="check"
+        label="回答率"
+        value={formatPercent(questions.answerRate)}
+        hint={`資料不足 ${questions.noMatch} 題・學生評價 👍 ${questions.ratings?.up ?? 0}／👎 ${questions.ratings?.down ?? 0}`}
+      />
       <StatTile icon="clock" label="平均回應" value={questions.avgLatencyMs ? `${(questions.avgLatencyMs / 1000).toFixed(1)} 秒` : '—'} hint={`FAQ 快取命中 ${questions.cacheHits} 次`} />
     </>
   );
@@ -30,6 +36,27 @@ function HotQuestions({ items }) {
   );
 }
 
+/** Downloads one of the course CSV exports; shows the saved file name or the error. */
+function ExportButton({ label, run }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const click = async () => {
+    setBusy(true);
+    try {
+      toast(`已下載 ${await run()}`);
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button icon="download" loading={busy} onClick={click}>
+      {label}
+    </Button>
+  );
+}
+
 function CourseDetail({ courseId }) {
   const stats = useAsync(() => api.stats.teacher(courseId), [courseId]);
   if (stats.loading) return <Spinner />;
@@ -46,9 +73,13 @@ function CourseDetail({ courseId }) {
           </button>
         }
         actions={
-          <Link to={`/courses/${courseId}`} className="btn btn-secondary">
-            管理課程
-          </Link>
+          <>
+            <ExportButton label="提問紀錄 CSV" run={() => api.courses.exportQuestions(courseId)} />
+            <ExportButton label="學習進度 CSV" run={() => api.courses.exportStudents(courseId)} />
+            <Link to={`/courses/${courseId}`} className="btn btn-secondary">
+              管理課程
+            </Link>
+          </>
         }
       />
       <div className="stats-grid">

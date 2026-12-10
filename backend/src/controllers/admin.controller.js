@@ -8,6 +8,8 @@ const systemStatus = require('../services/systemStatus.service');
 const notificationService = require('../services/notification.service');
 const feedbackService = require('../services/feedback.service');
 const shortAssetService = require('../services/shortAsset.service');
+const exportService = require('../services/export.service');
+const { sendCsv } = require('../utils/csv');
 
 module.exports = {
   stats: asyncHandler(async (req, res) => {
@@ -30,6 +32,10 @@ module.exports = {
   }),
   listQuestions: asyncHandler(async (req, res) => {
     sendSuccess(res, await adminService.listQuestions(req.query));
+  }),
+  exportQuestions: asyncHandler(async (req, res) => {
+    const { filename, csv } = await exportService.exportAllQuestions(req.query);
+    sendCsv(res, filename, csv);
   }),
   systemStatus: asyncHandler(async (req, res) => {
     sendSuccess(res, await systemStatus.systemStatus());

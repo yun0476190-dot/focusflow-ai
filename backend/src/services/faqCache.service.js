@@ -5,6 +5,8 @@ const Faq = require('../models/faq.model');
 const Course = require('../models/course.model');
 const { env } = require('../config/env');
 const { computeCosineSimilarity } = require('../utils/vectorSimilarity');
+const { notFound } = require('../utils/appError');
+const { assertObjectId } = require('../utils/objectId');
 const { loadCourse, assertCanManageCourse } = require('./courseAccess.service');
 const { activeModel } = require('./llmClient.service');
 
@@ -116,6 +118,16 @@ async function clearCourseFaqsByUser(user, courseId) {
   return { deleted: await clearCourseFaqs(course._id) };
 }
 
+/** Drops one cached answer (e.g. one students rated 👎) without clearing the whole cache. */
+async function deleteCourseFaq(user, courseId, faqId) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  const id = assertObjectId(faqId, 'faqId');
+  const { deletedCount } = await Faq.deleteOne({ _id: id, courseId: course._id });
+  if (!deletedCount) throw notFound('FAQ_NOT_FOUND', '找不到這筆快取，可能已被清除');
+  return { id: String(id), deleted: true };
+}
+
 module.exports = {
   computeCacheFingerprint,
   findFaqByExactQuestion,
@@ -127,4 +139,5 @@ module.exports = {
   findCourseIdsContainingVideo,
   listCourseFaqs,
   clearCourseFaqsByUser,
+  deleteCourseFaq,
 };

@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle } from '../../lib/hooks.js';
 import { Link } from '../../lib/router.jsx';
 import { formatDuration, formatRelative, QUESTION_STATUS_LABELS } from '../../lib/format.js';
-import { Badge, Card, Empty, ErrorBox, Meter, PageHeader, Spinner, StatTile } from '../../components/ui.jsx';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Meter, Modal, PageHeader, Spinner, StatTile, useToast } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icons.jsx';
 
 export function quotaText(quota) {
@@ -34,7 +35,9 @@ export function StudentHome({ user }) {
           <div className="grid-2 gap-lg">
             <Card title="課程進度" actions={<Link to="/courses" className="link">全部課程</Link>}>
               {data.courses.length === 0 ? (
-                <Empty icon="book" title="還沒有課程">請向授課教師確認是否已將你加入課程。</Empty>
+                <Empty icon="book" title="還沒有課程">
+                  到「<Link to="/courses" className="link">我的課程</Link>」輸入老師提供的邀請碼，或請授課教師把你加入課程。
+                </Empty>
               ) : (
                 <ul className="progress-list">
                   {data.courses.map((course) => (
@@ -88,17 +91,102 @@ export function StudentHome({ user }) {
   );
 }
 
+function JoinCourseModal({ open, onClose, onJoined }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (open) {
+      setCode('');
+      setError(null);
+    }
+  }, [open]);
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onJoined(await api.courses.join(code));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      title="以邀請碼加入課程"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            取消
+          </Button>
+          <Button variant="primary" type="submit" form="join-form" loading={busy} disabled={!code.trim()}>
+            加入
+          </Button>
+        </>
+      }
+    >
+      <form id="join-form" className="stack" onSubmit={submit}>
+        <Field label="邀請碼" hint="6 個英數字，由授課教師在上課時或公告中提供">
+          {(id) => (
+            <input
+              id={id}
+              className="input join-code-input"
+              maxLength={8}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="例如 K7M2QX"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+            />
+          )}
+        </Field>
+        {error ? <p className="form-error">{error}</p> : null}
+      </form>
+    </Modal>
+  );
+}
+
 export function StudentCourses() {
   useDocumentTitle('我的課程');
   const courses = useAsync(() => api.courses.list(), []);
+  const [joining, setJoining] = useState(false);
+  const toast = useToast();
+  const joined = (result) => {
+    setJoining(false);
+    toast(result.alreadyEnrolled ? `你已經在「${result.title}」裡了` : `已加入「${result.title}」`);
+    courses.reload({ silent: true });
+  };
   return (
     <>
-      <PageHeader title="我的課程" subtitle="只會顯示你已加入且已發布的課程" />
+      <PageHeader
+        title="我的課程"
+        subtitle="只會顯示你已加入且已發布的課程"
+        actions={
+          <Button variant="primary" icon="key" onClick={() => setJoining(true)}>
+            以邀請碼加入
+          </Button>
+        }
+      />
+      <JoinCourseModal open={joining} onClose={() => setJoining(false)} onJoined={joined} />
       <ErrorBox error={courses.error} onRetry={courses.reload} />
       {courses.loading ? (
         <Spinner />
       ) : courses.data?.length === 0 ? (
-        <Empty icon="book" title="目前沒有可學習的課程">註冊後需要由授課教師把你加入課程名單。</Empty>
+        <Empty
+          icon="book"
+          title="目前沒有可學習的課程"
+          action={
+            <Button variant="primary" icon="key" onClick={() => setJoining(true)}>
+              輸入邀請碼
+            </Button>
+          }
+        >
+          輸入授課教師提供的邀請碼加入課程，或請教師把你加入課程名單。
+        </Empty>
       ) : (
         <div className="course-grid">
           {(courses.data || []).map((course) => (

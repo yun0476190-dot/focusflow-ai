@@ -17,9 +17,11 @@ tags:
   - name: Videos
   - name: Shorts
   - name: Courses
-  - name: Learning
   - name: Enrollments
+  - name: Learning
   - name: QA
+  - name: Announcements
+  - name: Exports
   - name: Conversations
   - name: Short scripts
   - name: Notifications
@@ -814,6 +816,35 @@ paths:
               title: 資料庫系統
               description: ...
               status: draft
+  /courses/join:
+    post:
+      tags:
+        - Enrollments
+      summary: 學生以教師提供的 6 碼邀請碼自行加入課程（被教師移出者不可再用邀請碼加入）（限學生）
+      operationId: postCoursesJoin
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              code: K7M2QX
   /courses/{courseId}:
     get:
       tags:
@@ -1375,6 +1406,59 @@ paths:
           required: true
           schema:
             type: string
+  /courses/{courseId}/join-code:
+    post:
+      tags:
+        - Enrollments
+      summary: 產生新的課程邀請碼（舊碼立即失效）（限教師／管理員）
+      operationId: postCoursesByCourseIdJoinCode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+    delete:
+      tags:
+        - Enrollments
+      summary: 停用邀請碼（學生只能由教師加入）（限教師／管理員）
+      operationId: deleteCoursesByCourseIdJoinCode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
   /courses/{courseId}/faqs:
     get:
       tags:
@@ -1407,6 +1491,220 @@ paths:
         - QA
       summary: 清除課程 FAQ 快取（限教師／管理員）
       operationId: deleteCoursesByCourseIdFaqs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/faqs/{faqId}:
+    delete:
+      tags:
+        - QA
+      summary: 刪除單筆 FAQ 快取（例如被學生評為沒幫助的回答）（限教師／管理員）
+      operationId: deleteCoursesByCourseIdFaqsByFaqId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: faqId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/answer-ratings:
+    get:
+      tags:
+        - QA
+      summary: 學生對 AI 回答的評價（👍／👎、說明、引用片段、對應的 FAQ 快取；?value=up|down）（限教師／管理員）
+      operationId: getCoursesByCourseIdAnswerRatings
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/announcements:
+    get:
+      tags:
+        - Announcements
+      summary: 課程公告（修課學生、授課教師、管理員）
+      operationId: getCoursesByCourseIdAnnouncements
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+    post:
+      tags:
+        - Announcements
+      summary: 發布課程公告並通知所有修課學生（課程需已發布）（限教師／管理員）
+      operationId: postCoursesByCourseIdAnnouncements
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              title: 期中考範圍
+              content: 第 1–4 講，含 JOIN 與正規化
+              urgent: false
+  /courses/{courseId}/announcements/{announcementId}:
+    delete:
+      tags:
+        - Announcements
+      summary: 撤回公告（一併刪除已送出的通知）（限教師／管理員）
+      operationId: deleteCoursesByCourseIdAnnouncementsByAnnouncementId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: announcementId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/exports/questions:
+    get:
+      tags:
+        - Exports
+      summary: 下載課程提問紀錄 CSV（UTF-8 BOM，含學生評價）（限教師／管理員）
+      operationId: getCoursesByCourseIdExportsQuestions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/exports/students:
+    get:
+      tags:
+        - Exports
+      summary: 下載課程學生學習進度 CSV（限教師／管理員）
+      operationId: getCoursesByCourseIdExportsStudents
       security:
         - bearerAuth: []
       responses:
@@ -1824,6 +2122,82 @@ paths:
           required: true
           schema:
             type: string
+  /videos/{videoId}/transcript/replace:
+    post:
+      tags:
+        - Videos
+      summary: 逐字稿尋找與取代（重新計算向量並清除相關課程的 FAQ 快取）（限教師／管理員）
+      operationId: postVideosByVideoIdTranscriptReplace
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              find: 外來建
+              replace: 外來鍵
+  /videos/{videoId}/transcript/{segmentId}:
+    patch:
+      tags:
+        - Videos
+      summary: 修改一段逐字稿（重新計算向量、保留修改紀錄、清除相關課程的 FAQ 快取）（限教師／管理員）
+      operationId: patchVideosByVideoIdTranscriptBySegmentId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: segmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              text: 外來鍵用來維持參考完整性。
   /videos/{videoId}/processing:
     get:
       tags:
@@ -2097,6 +2471,47 @@ paths:
           required: true
           schema:
             type: string
+  /conversations/{conversationId}/messages/{messageId}/rating:
+    put:
+      tags:
+        - Conversations
+      summary: 評價 AI 回答（up／down／null 取消；down 可附說明）
+      operationId: putConversationsByConversationIdMessagesByMessageIdRating
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              value: down
+              comment: 引用的片段和問題無關
   /conversations/{conversationId}:
     patch:
       tags:
@@ -2940,6 +3355,27 @@ paths:
         - Admin
       summary: 全部提問紀錄（限管理員）
       operationId: getAdminQuestions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/questions/export:
+    get:
+      tags:
+        - Admin
+      summary: 下載提問紀錄 CSV（篩選條件同列表，最多 5000 筆）（限管理員）
+      operationId: getAdminQuestionsExport
       security:
         - bearerAuth: []
       responses:

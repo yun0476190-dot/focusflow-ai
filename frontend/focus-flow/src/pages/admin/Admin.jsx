@@ -412,6 +412,18 @@ function QuestionsLog() {
   const q = useDebounced(filter.q);
   const list = useCursorList((cursor) => api.admin.questions({ status: filter.status || undefined, source: filter.source || undefined, q: q || undefined, cursor, limit: 30 }), [filter.status, filter.source, q]);
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      toast(`已下載 ${await api.admin.exportQuestions({ status: filter.status || undefined, source: filter.source || undefined, q: q || undefined })}`);
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setExporting(false);
+    }
+  };
   return (
     <>
       <div className="filters">
@@ -429,6 +441,9 @@ function QuestionsLog() {
           <option value="api">網站</option>
           <option value="line">LINE</option>
         </select>
+        <Button icon="download" loading={exporting} onClick={exportCsv} title="依目前的篩選條件匯出，最多 5000 筆">
+          匯出 CSV
+        </Button>
       </div>
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading && !list.data ? (
@@ -459,6 +474,7 @@ function QuestionsLog() {
                   <td>
                     <Badge status={item.status} label={QUESTION_STATUS_LABELS[item.status]} />
                     {item.runtime.cache ? <div className="muted small">快取（{item.runtime.cache}）</div> : null}
+                    {item.rating ? <div className="small">{item.rating.value === 'up' ? '👍 有幫助' : '👎 沒幫助'}</div> : null}
                   </td>
                   <td>{SOURCE_LABELS[item.source] || item.source}</td>
                   <td className="muted">{item.runtime.latencyMs !== null ? `${item.runtime.latencyMs} ms` : '—'}</td>
@@ -485,6 +501,13 @@ function QuestionsLog() {
               {open.userName}・{open.courseTitle}・{formatDateTime(open.askedAt)}・引用 {open.matchCount ?? 0} 段・{open.runtime.provider || '—'}
               {open.runtime.errorCode ? `・錯誤 ${open.runtime.errorCode}` : ''}
             </p>
+            {open.rating ? (
+              <p className="small">
+                <strong>學生評價：</strong>
+                {open.rating.value === 'up' ? '👍 有幫助' : '👎 沒幫助'}
+                {open.rating.comment ? `：「${open.rating.comment}」` : ''}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </Modal>

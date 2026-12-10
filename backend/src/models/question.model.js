@@ -2,6 +2,7 @@
 
 const mongoose = require('mongoose');
 const { QUESTION_STATUSES, QUESTION_SOURCES } = require('../constants/enums');
+const { answerRatingSchema } = require('./answerRating.schema');
 
 const { Schema } = mongoose;
 
@@ -31,11 +32,17 @@ const questionSchema = new Schema(
     runtime: { type: Schema.Types.Mixed, default: {} },
     questionEmbedding: { type: [Number], default: [] },
     sourceUsageLogId: { type: Schema.Types.ObjectId, ref: 'UsageLog' },
+    rating: { type: answerRatingSchema, default: null },
     askedAt: { type: Date, default: Date.now, index: true },
   },
   { timestamps: true, collection: 'questions' },
 );
 
+// Teacher "回答評價" list: rated answers of one course, newest rating first.
+questionSchema.index(
+  { courseId: 1, 'rating.ratedAt': -1 },
+  { partialFilterExpression: { 'rating.value': { $type: 'string' } } },
+);
 questionSchema.index({ courseId: 1, askedAt: -1 });
 questionSchema.index({ userId: 1, askedAt: -1 });
 questionSchema.index({ courseId: 1, status: 1, askedAt: -1 });

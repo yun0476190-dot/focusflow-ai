@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle, usePublicConfig } from '../../lib/hooks.js';
 import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
-import { formatSeconds } from '../../lib/format.js';
+import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
-import { Button, Empty, ErrorBox, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
 import { VideoPlayer } from '../../components/VideoPlayer.jsx';
 import { quotaText } from './StudentHome.jsx';
 
@@ -66,6 +66,28 @@ function Transcript({ videoId, currentTime, onSeek }) {
   );
 }
 
+function Announcements({ state }) {
+  if (state.loading && !state.data) return <Spinner />;
+  if (state.error) return <ErrorBox error={state.error} onRetry={state.reload} />;
+  if (!state.data?.length) return <p className="muted pad">老師還沒有發布公告。</p>;
+  return (
+    <ul className="announcement-list">
+      {state.data.map((a) => (
+        <li key={a.id} className={`announcement${a.urgent ? ' urgent' : ''}`}>
+          <div className="announcement-head">
+            {a.urgent ? <Badge tone="critical" label="重要" /> : null}
+            <strong>{a.title}</strong>
+          </div>
+          <p className="prewrap">{a.content}</p>
+          <span className="muted small">
+            {a.author?.name || '授課教師'}・{formatDateTime(a.createdAt)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Citation({ source, onJump }) {
   return (
     <button type="button" className="citation" onClick={() => onJump(source)} title={source.transcript}>
@@ -76,11 +98,86 @@ function Citation({ source, onJump }) {
   );
 }
 
-function MessageBubble({ message, onJump, onRetry, retrying }) {
+/**
+ * 👍 / 👎 under an answer. A thumbs-down opens an optional "what was wrong" note; the teacher
+ * sees both on the course's 回答評價 page. Clicking the active thumb takes the rating back.
+ */
+function RateAnswer({ conversationId, message, onRated }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null); // null = closed, string = open draft
+  const [sent, setSent] = useState(false);
+  const toast = useToast();
+  const current = message.rating?.value || null;
+
+  const rate = async (value, comment = '') => {
+    setBusy(true);
+    try {
+      const updated = await api.conversations.rate(conversationId, message.id, value, comment);
+      onRated(updated);
+      return true;
+    } catch (e) {
+      toast(e.message, 'critical');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const click = async (value) => {
+    if (current === value) {
+      if (await rate(null)) {
+        setNote(null);
+        setSent(false);
+      }
+      return;
+    }
+    if (await rate(value)) {
+      setSent(false);
+      setNote(value === 'down' ? '' : null);
+    }
+  };
+
+  const sendNote = async (event) => {
+    event.preventDefault();
+    if (!note.trim()) return setNote(null);
+    if (await rate('down', note.trim())) {
+      setNote(null);
+      setSent(true);
+    }
+  };
+
+  return (
+    <div className="rate">
+      <div className="rate-buttons">
+        <span className="muted small">有幫助嗎？</span>
+        <button type="button" className={`rate-btn${current === 'up' ? ' on up' : ''}`} aria-pressed={current === 'up'} disabled={busy} onClick={() => click('up')} title="有幫助">
+          <Icon name="thumbUp" size={14} />
+          <span className="sr-only">有幫助</span>
+        </button>
+        <button type="button" className={`rate-btn${current === 'down' ? ' on down' : ''}`} aria-pressed={current === 'down'} disabled={busy} onClick={() => click('down')} title="沒幫助">
+          <Icon name="thumbDown" size={14} />
+          <span className="sr-only">沒幫助</span>
+        </button>
+      </div>
+      {sent || (current === 'down' && message.rating?.comment && note === null) ? <span className="muted small">已告訴老師，謝謝你的回饋！</span> : null}
+      {note !== null ? (
+        <form className="rate-note" onSubmit={sendNote}>
+          <input className="input input-sm" maxLength={300} value={note} placeholder="哪裡不對？（選填，老師會看到）" aria-label="哪裡不對" onChange={(e) => setNote(e.target.value)} autoFocus />
+          <Button size="sm" type="submit" loading={busy}>
+            {note.trim() ? '送出' : '略過'}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+function MessageBubble({ message, conversationId, onJump, onRetry, retrying, onRated }) {
   const isUser = message.role === 'user';
   const pending = message.status === 'pending';
   const failed = message.status === 'failed';
   const noMatch = message.answerStatus === 'no_match';
+  const ratable = !isUser && message.status === 'completed' && conversationId && !String(message.id).startsWith('tmp-');
   return (
     <li className={`msg ${isUser ? 'msg-user' : 'msg-ai'}${failed ? ' msg-failed' : ''}${noMatch ? ' msg-nomatch' : ''}`}>
       {!isUser ? (
@@ -116,6 +213,7 @@ function MessageBubble({ message, onJump, onRetry, retrying }) {
           </div>
         ) : null}
         {message.fromCache && !isUser ? <div className="msg-note">常見問題快取</div> : null}
+        {ratable ? <RateAnswer conversationId={conversationId} message={message} onRated={onRated} /> : null}
       </div>
     </li>
   );
@@ -313,7 +411,17 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
             </div>
           </li>
         ) : (
-          messages.map((message) => <MessageBubble key={message.id} message={message} onJump={onJump} onRetry={retry} retrying={retryingId === message.id} />)
+          messages.map((message) => (
+            <MessageBubble
+              key={message.id}
+              message={message}
+              conversationId={activeId}
+              onJump={onJump}
+              onRetry={retry}
+              retrying={retryingId === message.id}
+              onRated={(updated) => setMessages((list) => list.map((m) => (m.id === updated.id ? updated : m)))}
+            />
+          ))
         )}
       </ol>
       {error ? (
@@ -354,9 +462,18 @@ export function CourseStudy({ courseId, user }) {
   const course = useAsync(() => api.courses.get(courseId), [courseId]);
   const videos = useAsync(() => api.courses.videos(courseId), [courseId]);
   const config = usePublicConfig();
+  const announcements = useAsync(() => api.courses.announcements(courseId), [courseId]);
   const videoParam = useQueryParam('video');
+  const tabParam = useQueryParam('tab');
   const [currentTime, setCurrentTime] = useState(0);
-  const [tab, setTab] = useState('transcript');
+  const [tab, setTab] = useState(tabParam === 'announcements' ? 'announcements' : 'transcript');
+  // A notification for this same course (?tab=announcements) switches the open page too.
+  useEffect(() => {
+    if (tabParam === 'announcements') {
+      setTab('announcements');
+      announcements.reload({ silent: true });
+    }
+  }, [tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
   const player = useRef(null);
   const pendingSeek = useRef(null);
   const toast = useToast();
@@ -461,22 +578,32 @@ export function CourseStudy({ courseId, user }) {
                 <h2>{selected.title}</h2>
                 {selected.mounted ? <span className="muted small">（引用自其他課程）</span> : null}
               </div>
-              <div className="tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={tab === 'transcript'} className={`tab${tab === 'transcript' ? ' tab-active' : ''}`} onClick={() => setTab('transcript')}>
-                  逐字稿
-                </button>
-                <button type="button" role="tab" aria-selected={tab === 'about'} className={`tab${tab === 'about' ? ' tab-active' : ''}`} onClick={() => setTab('about')}>
-                  課程介紹
-                </button>
-              </div>
-              {tab === 'transcript' ? (
-                <Transcript videoId={selected.id} currentTime={currentTime} onSeek={(sec) => trySeek(sec)} />
-              ) : (
-                <p className="pad prewrap">{course.data.description || '—'}</p>
-              )}
             </>
           ) : (
             <Empty icon="video" title="請選擇影片" />
+          )}
+          <div className="tabs" role="tablist">
+            {[
+              ['transcript', '逐字稿'],
+              ['announcements', '課程公告', announcements.data?.length],
+              ['about', '課程介紹'],
+            ].map(([value, label, count]) => (
+              <button key={value} type="button" role="tab" aria-selected={tab === value} className={`tab${tab === value ? ' tab-active' : ''}`} onClick={() => setTab(value)}>
+                {label}
+                {count ? <span className="tab-count">{count}</span> : null}
+              </button>
+            ))}
+          </div>
+          {tab === 'transcript' ? (
+            selected ? (
+              <Transcript videoId={selected.id} currentTime={currentTime} onSeek={(sec) => trySeek(sec)} />
+            ) : (
+              <p className="muted pad">選擇影片後會顯示逐字稿。</p>
+            )
+          ) : tab === 'announcements' ? (
+            <Announcements state={announcements} />
+          ) : (
+            <p className="pad prewrap">{course.data.description || '—'}</p>
           )}
         </section>
         <AssistantPanel courseId={courseId} onJump={jumpTo} maxLength={config?.maxQuestionLength || 50} />

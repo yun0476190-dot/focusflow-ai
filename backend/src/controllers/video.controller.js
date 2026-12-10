@@ -5,6 +5,7 @@ const { sendSuccess } = require('../utils/apiResponse');
 const videoService = require('../services/video.service');
 const batchService = require('../services/videoBatch.service');
 const processing = require('../services/videoProcessing.service');
+const transcriptService = require('../services/transcript.service');
 
 module.exports = {
   get: asyncHandler(async (req, res) => {
@@ -18,6 +19,12 @@ module.exports = {
   }),
   transcript: asyncHandler(async (req, res) => {
     sendSuccess(res, await videoService.getTranscript(req.user, req.params.videoId));
+  }),
+  updateSegment: asyncHandler(async (req, res) => {
+    sendSuccess(res, await transcriptService.updateSegment(req.user, req.params.videoId, req.params.segmentId, req.body || {}));
+  }),
+  replaceInTranscript: asyncHandler(async (req, res) => {
+    sendSuccess(res, await transcriptService.replaceInTranscript(req.user, req.params.videoId, req.body || {}));
   }),
   processingStatus: asyncHandler(async (req, res) => {
     sendSuccess(res, await videoService.getProcessingStatus(req.user, req.params.videoId));

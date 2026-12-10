@@ -1,10 +1,12 @@
 'use strict';
 
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const Course = require('../models/course.model');
 const Enrollment = require('../models/enrollment.model');
 const User = require('../models/user.model');
-const { ROLES, ENROLLMENT_STATUSES, LINE_CONVERSATION_STATES } = require('../constants/enums');
-const { badRequest, notFound } = require('../utils/appError');
+const { ROLES, COURSE_STATUSES, ENROLLMENT_STATUSES, LINE_CONVERSATION_STATES } = require('../constants/enums');
+const { AppError, badRequest, conflict, forbidden, notFound } = require('../utils/appError');
 const { assertObjectId } = require('../utils/objectId');
 const { loadCourse, assertCanManageCourse } = require('./courseAccess.service');
 const { EMAIL_PATTERN, normalizeEmail } = require('./auth.service');
@@ -57,6 +59,87 @@ async function assignStudent(user, courseId, email) {
   if (!student) throw notFound('STUDENT_NOT_FOUND', '找不到此 Email 的學生帳號');
   const enrollment = await upsertActiveEnrollment(student._id, course._id, user._id);
   return presentEnrollment(enrollment.toObject(), student);
+}
+
+/* ------------------------------------------------------------ invite code (self-enrollment) */
+
+// No 0/O, 1/I/L: the code is read aloud in class and typed on phones.
+const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const JOIN_CODE_LENGTH = 6;
+const JOIN_CODE_PATTERN = new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`);
+
+// Guessing limit: 10 wrong codes per student per 15 minutes (process memory, like login locks).
+const JOIN_MAX_FAILURES = 10;
+const JOIN_WINDOW_MS = 15 * 60_000;
+const joinFailures = new Map();
+
+function assertJoinAllowed(userId, now = Date.now()) {
+  const recent = (joinFailures.get(String(userId)) || []).filter((ts) => now - ts < JOIN_WINDOW_MS);
+  joinFailures.set(String(userId), recent);
+  if (recent.length >= JOIN_MAX_FAILURES) {
+    const retryAfterSeconds = Math.ceil((recent[0] + JOIN_WINDOW_MS - now) / 1000);
+    throw new AppError(429, 'TOO_MANY_JOIN_ATTEMPTS', '邀請碼輸入錯誤太多次，請稍後再試', { retryAfterSeconds });
+  }
+}
+
+function recordJoinFailure(userId, now = Date.now()) {
+  joinFailures.set(String(userId), [...(joinFailures.get(String(userId)) || []), now]);
+}
+
+function resetJoinThrottle() {
+  joinFailures.clear();
+}
+
+function randomJoinCode() {
+  return Array.from({ length: JOIN_CODE_LENGTH }, () => JOIN_CODE_ALPHABET[crypto.randomInt(JOIN_CODE_ALPHABET.length)]).join('');
+}
+
+/** Issues a new invite code (the old one stops working). Retries the rare collision. */
+async function regenerateJoinCode(user, courseId) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      course.joinCode = randomJoinCode();
+      await course.save();
+      return { courseId: String(course._id), joinCode: course.joinCode };
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
+  }
+  throw conflict('JOIN_CODE_UNAVAILABLE', '暫時無法產生邀請碼，請再試一次');
+}
+
+async function disableJoinCode(user, courseId) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  await Course.updateOne({ _id: course._id }, { $unset: { joinCode: 1 } });
+  return { courseId: String(course._id), joinCode: null };
+}
+
+/**
+ * A student enrolls with the code the teacher shared. A student the teacher removed cannot
+ * use the code to come back: re-adding them stays the teacher's decision.
+ */
+async function joinByCode(user, rawCode) {
+  const code = String(rawCode ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!JOIN_CODE_PATTERN.test(code)) throw badRequest('VALIDATION_ERROR', `邀請碼是 ${JOIN_CODE_LENGTH} 個英數字`);
+  assertJoinAllowed(user._id);
+  const course = await Course.findOne({ joinCode: code, deletedAt: null });
+  if (!course) {
+    recordJoinFailure(user._id);
+    throw notFound('JOIN_CODE_INVALID', '邀請碼不正確或已停用，請向授課教師確認');
+  }
+  if (course.status !== COURSE_STATUSES.PUBLISHED) throw conflict('COURSE_NOT_PUBLISHED', '這門課尚未開放，請稍後再試');
+  const existing = await Enrollment.findOne({ studentId: user._id, courseId: course._id }).lean();
+  if (existing?.status === ENROLLMENT_STATUSES.ACTIVE) {
+    return { courseId: String(course._id), title: course.title, alreadyEnrolled: true };
+  }
+  if (existing?.status === ENROLLMENT_STATUSES.REVOKED) {
+    throw forbidden('ENROLLMENT_REVOKED', '你已被教師移出這門課，如需重新加入請聯絡授課教師');
+  }
+  await upsertActiveEnrollment(user._id, course._id, user._id);
+  return { courseId: String(course._id), title: course.title, alreadyEnrolled: false };
 }
 
 /** Clears the LINE course scope of students whose access to these courses was removed. */
@@ -189,5 +272,9 @@ module.exports = {
   rowsFromCsv,
   upsertActiveEnrollment,
   clearLineScopeForCourse,
+  regenerateJoinCode,
+  disableJoinCode,
+  joinByCode,
+  resetJoinThrottle,
   MAX_IMPORT_ROWS,
 };

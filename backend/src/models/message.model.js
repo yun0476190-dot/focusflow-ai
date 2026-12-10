@@ -1,6 +1,7 @@
 'use strict';
 
 const mongoose = require('mongoose');
+const { answerRatingSchema } = require('./answerRating.schema');
 
 const { Schema } = mongoose;
 
@@ -33,6 +34,7 @@ const messageSchema = new Schema(
     sources: { type: [sourceSchema], default: [] },
     standaloneQuestion: { type: String, trim: true, default: null },
     runtime: { type: Schema.Types.Mixed, default: {} },
+    rating: { type: answerRatingSchema, default: null },
   },
   { timestamps: true, collection: 'messages' },
 );

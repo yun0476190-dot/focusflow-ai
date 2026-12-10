@@ -179,6 +179,7 @@ async function listQuestions({ courseId, status, source, q, cursor, limit } = {}
       source: d.source,
       askedAt: d.askedAt,
       matchCount: d.matchCount,
+      rating: d.rating?.value ? { value: d.rating.value, comment: d.rating.comment || '' } : null,
       userName: userBy.get(String(d.userId)) || '(已刪除)',
       courseTitle: courseBy.get(String(d.courseId)) || '(已刪除課程)',
       runtime: { cache: d.runtime?.cache || null, provider: d.runtime?.provider || null, latencyMs: d.runtime?.latencyMs ?? null, errorCode: d.runtime?.errorCode || null },

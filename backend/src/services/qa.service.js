@@ -191,7 +191,14 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
       const exact = await faqCache.findFaqByExactQuestion(course._id, normalized);
       if (exact) {
         await faqCache.recordFaqHit(exact._id);
-        return await finish({ answer: exact.answer, status: QUESTION_STATUSES.ANSWERED, citations: exact.matches || [], matches: [], cache: 'exact' });
+        return await finish({
+          answer: exact.answer,
+          status: QUESTION_STATUSES.ANSWERED,
+          citations: exact.matches || [],
+          matches: [],
+          cache: 'exact',
+          extra: { faqId: String(exact._id) },
+        });
       }
     }
 
@@ -210,7 +217,7 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
           matches: [],
           cache: 'semantic',
           questionEmbedding: vector,
-          extra: { faqScore: Number(similar.score.toFixed(4)) },
+          extra: { faqScore: Number(similar.score.toFixed(4)), faqId: String(similar.faq._id) },
         });
       }
     }

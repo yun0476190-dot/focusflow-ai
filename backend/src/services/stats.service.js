@@ -9,7 +9,7 @@ const Question = require('../models/question.model');
 const UsageLog = require('../models/usageLog.model');
 const Feedback = require('../models/feedback.model');
 const ShortAsset = require('../models/shortAsset.model');
-const { ROLES, ENROLLMENT_STATUSES, QUESTION_STATUSES, USAGE_EVENTS, COURSE_STATUSES, VIDEO_PROCESSING_STATUSES, FEEDBACK_STATUSES, SHORT_ASSET_STATUSES } = require('../constants/enums');
+const { ROLES, ANSWER_RATINGS, ENROLLMENT_STATUSES, QUESTION_STATUSES, USAGE_EVENTS, COURSE_STATUSES, VIDEO_PROCESSING_STATUSES, FEEDBACK_STATUSES, SHORT_ASSET_STATUSES } = require('../constants/enums');
 const { startOfTaipeiDay } = require('../utils/time');
 const { normalizeQuestion } = require('../utils/textEncoding');
 const { loadCourse, assertCanManageCourse, isAdmin, listAccessibleCourseIdsForStudent } = require('./courseAccess.service');
@@ -48,6 +48,8 @@ async function questionSummary(match, days = 14) {
         failed: { $sum: { $cond: [{ $eq: ['$status', QUESTION_STATUSES.FAILED] }, 1, 0] } },
         fromLine: { $sum: { $cond: [{ $eq: ['$source', 'line'] }, 1, 0] } },
         cacheHits: { $sum: { $cond: [{ $in: ['$runtime.cache', ['exact', 'semantic']] }, 1, 0] } },
+        ratedUp: { $sum: { $cond: [{ $eq: ['$rating.value', ANSWER_RATINGS.UP] }, 1, 0] } },
+        ratedDown: { $sum: { $cond: [{ $eq: ['$rating.value', ANSWER_RATINGS.DOWN] }, 1, 0] } },
         avgLatencyMs: { $avg: '$runtime.latencyMs' },
       },
     },
@@ -62,7 +64,7 @@ async function questionSummary(match, days = 14) {
       },
     },
   ]);
-  const t = totals || { total: 0, answered: 0, noMatch: 0, failed: 0, fromLine: 0, cacheHits: 0, avgLatencyMs: null };
+  const t = totals || { total: 0, answered: 0, noMatch: 0, failed: 0, fromLine: 0, cacheHits: 0, ratedUp: 0, ratedDown: 0, avgLatencyMs: null };
   const decided = t.answered + t.noMatch;
   return {
     total: t.total,
@@ -72,6 +74,7 @@ async function questionSummary(match, days = 14) {
     fromLine: t.fromLine,
     fromWeb: t.total - t.fromLine,
     cacheHits: t.cacheHits,
+    ratings: { up: t.ratedUp, down: t.ratedDown },
     answerRate: decided ? Number((t.answered / decided).toFixed(3)) : null,
     avgLatencyMs: t.avgLatencyMs ? Math.round(t.avgLatencyMs) : null,
     daily: dailySeries(series, days),
@@ -266,4 +269,4 @@ async function getAdminOverview() {
   };
 }
 
-module.exports = { getTeacherStats, getStudentStats, getAdminOverview, questionSummary, hotQuestions, dailySeries, taipeiDateKey, mongoose };
+module.exports = { getTeacherStats, getStudentStats, getAdminOverview, questionSummary, hotQuestions, courseStudentTable, dailySeries, taipeiDateKey, mongoose };

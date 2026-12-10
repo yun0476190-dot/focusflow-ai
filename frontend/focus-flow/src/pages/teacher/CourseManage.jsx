@@ -15,6 +15,7 @@ import {
 import { Icon } from '../../components/Icons.jsx';
 import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, Meter, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
 import { CourseFormFields, useTeachers } from './Courses.jsx';
+import { AnnouncementsTab, JoinCodeCard, RatingsTab, TranscriptEditor } from './CourseExtras.jsx';
 
 const SOURCE_LABELS = { upload: '上傳', youtube: 'YouTube', external_url: '外部網址' };
 const isBusy = (v) => ['queued', 'processing'].includes(v.processing?.status);
@@ -89,6 +90,7 @@ function EditVideoModal({ video, onClose, onSaved }) {
 
 function VideosTab({ courseId, videos, onChanged }) {
   const [editing, setEditing] = useState(null);
+  const [transcriptOf, setTranscriptOf] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -180,6 +182,11 @@ function VideosTab({ courseId, videos, onChanged }) {
                         重傳 YT
                       </Button>
                     ) : null}
+                    {video.processing.status === 'completed' && !video.mounted ? (
+                      <Button size="sm" variant="ghost" icon="list" onClick={() => setTranscriptOf(video)} aria-label={`修正「${video.title}」的逐字稿`} title="修正逐字稿">
+                        逐字稿
+                      </Button>
+                    ) : null}
                     {!video.mounted ? <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(video)} aria-label="編輯" title="編輯" /> : null}
                     <Button
                       size="sm"
@@ -197,6 +204,7 @@ function VideosTab({ courseId, videos, onChanged }) {
           </tbody>
         </table>
       </div>
+      <TranscriptEditor video={transcriptOf} onClose={() => setTranscriptOf(null)} />
       <EditVideoModal
         video={editing}
         onClose={() => setEditing(null)}
@@ -546,8 +554,10 @@ function UploadTab({ courseId, onChanged }) {
 
 /* ------------------------------------------------------------------ students */
 
-function StudentsTab({ courseId }) {
+function StudentsTab({ course, onCourseChanged }) {
+  const courseId = course.id;
   const enrollments = useAsync(() => api.courses.enrollments(courseId), [courseId]);
+  const [exporting, setExporting] = useState(false);
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [importResult, setImportResult] = useState(null);
@@ -596,8 +606,20 @@ function StudentsTab({ courseId }) {
     }
   };
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      toast(`已下載 ${await api.courses.exportStudents(courseId)}`);
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="stack-lg">
+      <JoinCodeCard course={course} onChanged={onCourseChanged} />
       <div className="grid-2 gap-lg">
         <Card title="以 Email 加入">
           <form className="row" onSubmit={add}>
@@ -632,7 +654,16 @@ function StudentsTab({ courseId }) {
           ) : null}
         </Card>
       </div>
-      <Card title={`修課學生（${active.length}）`}>
+      <Card
+        title={`修課學生（${active.length}）`}
+        actions={
+          active.length ? (
+            <Button size="sm" icon="download" loading={exporting} onClick={exportCsv}>
+              匯出學習進度 CSV
+            </Button>
+          ) : null
+        }
+      >
         <ErrorBox error={enrollments.error} onRetry={enrollments.reload} />
         {enrollments.loading ? (
           <Spinner />
@@ -853,6 +884,8 @@ export function CourseManage({ courseId, user }) {
           { value: 'videos', label: '影片', icon: 'video', count: list.length },
           { value: 'upload', label: '上傳', icon: 'upload' },
           { value: 'students', label: '學生', icon: 'users', count: c.studentCount ?? undefined },
+          { value: 'ratings', label: '回答評價', icon: 'thumbUp' },
+          { value: 'announcements', label: '公告', icon: 'megaphone' },
           { value: 'faq', label: 'FAQ 快取', icon: 'chat' },
           { value: 'settings', label: '設定', icon: 'settings' },
         ]}
@@ -864,7 +897,9 @@ export function CourseManage({ courseId, user }) {
       ) : null}
       {tab === 'videos' ? <VideosTab courseId={courseId} videos={videos} onChanged={() => videos.reload({ silent: true })} /> : null}
       {tab === 'upload' ? <UploadTab courseId={courseId} onChanged={() => videos.reload({ silent: true })} /> : null}
-      {tab === 'students' ? <StudentsTab courseId={courseId} /> : null}
+      {tab === 'students' ? <StudentsTab course={c} onCourseChanged={() => course.reload({ silent: true })} /> : null}
+      {tab === 'ratings' ? <RatingsTab courseId={courseId} videos={list} /> : null}
+      {tab === 'announcements' ? <AnnouncementsTab course={c} /> : null}
       {tab === 'faq' ? <FaqTab courseId={courseId} /> : null}
       {tab === 'settings' ? <SettingsTab course={c} isAdmin={isAdmin} listPath={listPath} onSaved={() => course.reload({ silent: true })} /> : null}
     </>

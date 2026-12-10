@@ -9,6 +9,10 @@ const videoService = require('../services/video.service');
 const batchService = require('../services/videoBatch.service');
 const faqCache = require('../services/faqCache.service');
 const conversationService = require('../services/conversation.service');
+const answerRatings = require('../services/answerRating.service');
+const announcements = require('../services/announcement.service');
+const exportService = require('../services/export.service');
+const { sendCsv } = require('../utils/csv');
 
 module.exports = {
   list: asyncHandler(async (req, res) => {
@@ -85,6 +89,46 @@ module.exports = {
   }),
   clearFaqs: asyncHandler(async (req, res) => {
     sendSuccess(res, await faqCache.clearCourseFaqsByUser(req.user, req.params.courseId));
+  }),
+  deleteFaq: asyncHandler(async (req, res) => {
+    sendSuccess(res, await faqCache.deleteCourseFaq(req.user, req.params.courseId, req.params.faqId));
+  }),
+
+  /* answer ratings (👍 / 👎 from students) */
+  listRatings: asyncHandler(async (req, res) => {
+    sendSuccess(res, await answerRatings.listCourseRatings(req.user, req.params.courseId, req.query));
+  }),
+
+  /* announcements */
+  listAnnouncements: asyncHandler(async (req, res) => {
+    sendSuccess(res, await announcements.listAnnouncements(req.user, req.params.courseId));
+  }),
+  createAnnouncement: asyncHandler(async (req, res) => {
+    sendSuccess(res, await announcements.createAnnouncement(req.user, req.params.courseId, req.body || {}), 201);
+  }),
+  deleteAnnouncement: asyncHandler(async (req, res) => {
+    sendSuccess(res, await announcements.deleteAnnouncement(req.user, req.params.courseId, req.params.announcementId));
+  }),
+
+  /* invite code */
+  regenerateJoinCode: asyncHandler(async (req, res) => {
+    sendSuccess(res, await enrollmentService.regenerateJoinCode(req.user, req.params.courseId));
+  }),
+  disableJoinCode: asyncHandler(async (req, res) => {
+    sendSuccess(res, await enrollmentService.disableJoinCode(req.user, req.params.courseId));
+  }),
+  join: asyncHandler(async (req, res) => {
+    sendSuccess(res, await enrollmentService.joinByCode(req.user, (req.body || {}).code));
+  }),
+
+  /* CSV exports */
+  exportQuestions: asyncHandler(async (req, res) => {
+    const { filename, csv } = await exportService.exportCourseQuestions(req.user, req.params.courseId);
+    sendCsv(res, filename, csv);
+  }),
+  exportStudents: asyncHandler(async (req, res) => {
+    const { filename, csv } = await exportService.exportCourseStudents(req.user, req.params.courseId);
+    sendCsv(res, filename, csv);
   }),
 
   /* conversations */

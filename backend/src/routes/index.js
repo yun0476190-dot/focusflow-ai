@@ -74,6 +74,7 @@ router.use(authenticate);
 /* courses (UC-02, FR-05..FR-08) */
 router.get('/courses', course.list);
 router.post('/courses', staff, course.create);
+router.post('/courses/join', studentOnly, course.join);
 router.get('/courses/:courseId', course.get);
 router.patch('/courses/:courseId', staff, course.update);
 router.delete('/courses/:courseId', staff, course.remove);
@@ -94,9 +95,20 @@ router.get('/courses/:courseId/enrollments', staff, course.listEnrollments);
 router.post('/courses/:courseId/enrollments', staff, course.assignStudent);
 router.post('/courses/:courseId/enrollments/import', staff, uploadCsv, course.importStudents);
 router.delete('/courses/:courseId/enrollments/:studentId', staff, course.revokeStudent);
+router.post('/courses/:courseId/join-code', staff, course.regenerateJoinCode);
+router.delete('/courses/:courseId/join-code', staff, course.disableJoinCode);
 
 router.get('/courses/:courseId/faqs', staff, course.listFaqs);
 router.delete('/courses/:courseId/faqs', staff, course.clearFaqs);
+router.delete('/courses/:courseId/faqs/:faqId', staff, course.deleteFaq);
+router.get('/courses/:courseId/answer-ratings', staff, course.listRatings);
+
+router.get('/courses/:courseId/announcements', course.listAnnouncements);
+router.post('/courses/:courseId/announcements', staff, course.createAnnouncement);
+router.delete('/courses/:courseId/announcements/:announcementId', staff, course.deleteAnnouncement);
+
+router.get('/courses/:courseId/exports/questions', staff, course.exportQuestions);
+router.get('/courses/:courseId/exports/students', staff, course.exportStudents);
 
 router.get('/courses/:courseId/conversations', course.listConversations);
 router.post('/courses/:courseId/conversations', course.createConversation);
@@ -115,6 +127,8 @@ router.get('/videos/:videoId', video.get);
 router.patch('/videos/:videoId', staff, video.update);
 router.delete('/videos/:videoId', staff, video.remove);
 router.get('/videos/:videoId/transcript', video.transcript);
+router.post('/videos/:videoId/transcript/replace', staff, video.replaceInTranscript);
+router.patch('/videos/:videoId/transcript/:segmentId', staff, video.updateSegment);
 router.get('/videos/:videoId/processing', staff, video.processingStatus);
 router.post('/videos/:videoId/processing/retry', staff, video.retryProcessing);
 router.post('/videos/:videoId/youtube/retry', staff, video.retryYoutube);
@@ -127,6 +141,7 @@ router.get('/qa/history', qa.history);
 router.get('/conversations/:conversationId/messages', qa.listMessages);
 router.post('/conversations/:conversationId/messages', qa.sendMessage);
 router.post('/conversations/:conversationId/messages/:messageId/retry', qa.retryMessage);
+router.put('/conversations/:conversationId/messages/:messageId/rating', qa.rateMessage);
 router.patch('/conversations/:conversationId', qa.renameConversation);
 router.delete('/conversations/:conversationId', qa.deleteConversation);
 
@@ -169,6 +184,7 @@ router.patch('/admin/users/:userId', adminOnly, admin.updateUser);
 router.get('/admin/videos', adminOnly, admin.listVideos);
 router.get('/admin/events', adminOnly, admin.listEvents);
 router.get('/admin/questions', adminOnly, admin.listQuestions);
+router.get('/admin/questions/export', adminOnly, admin.exportQuestions);
 router.get('/admin/system-status', adminOnly, admin.systemStatus);
 router.post('/admin/notifications', adminOnly, admin.broadcast);
 router.get('/admin/feedback', adminOnly, admin.listFeedback);

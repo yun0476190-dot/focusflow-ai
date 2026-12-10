@@ -2,8 +2,10 @@
 
 const Conversation = require('../models/conversation.model');
 const Message = require('../models/message.model');
+const Question = require('../models/question.model');
+const { MAX_RATING_COMMENT } = require('../models/answerRating.schema');
 const { env } = require('../config/env');
-const { QUESTION_SOURCES } = require('../constants/enums');
+const { QUESTION_SOURCES, ANSWER_RATINGS } = require('../constants/enums');
 const { AppError, badRequest, conflict, notFound } = require('../utils/appError');
 const { assertObjectId, sameId } = require('../utils/objectId');
 const { truncate } = require('../utils/textEncoding');
@@ -41,6 +43,7 @@ function presentMessage(m) {
     })),
     standaloneQuestion: m.standaloneQuestion || null,
     fromCache: m.runtime?.fromCache || null,
+    rating: m.rating?.value ? { value: m.rating.value, comment: m.rating.comment || '', ratedAt: m.rating.ratedAt } : null,
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,
   };
@@ -206,6 +209,32 @@ async function retryMessage(user, conversationId, messageId) {
   return { assistantMessage: presentMessage(settled), quota };
 }
 
+/**
+ * 👍 / 👎 on a completed answer (value null takes the rating back). The rating is mirrored
+ * onto the question record, which is what the teacher's "回答評價" list and statistics read.
+ */
+async function rateMessage(user, conversationId, messageId, body = {}) {
+  const conversation = await loadOwnConversation(user, conversationId);
+  const id = assertObjectId(messageId, 'messageId');
+  const message = await Message.findOne({ _id: id, conversationId: conversation._id, role: 'assistant' });
+  if (!message) throw notFound('MESSAGE_NOT_FOUND', '找不到訊息');
+  if (message.status !== 'completed') throw conflict('MESSAGE_NOT_RATABLE', '只能評價已完成的回答');
+  const value = body.value ?? null;
+  if (value !== null && !Object.values(ANSWER_RATINGS).includes(value)) {
+    throw badRequest('VALIDATION_ERROR', '評價只能是 up、down 或 null');
+  }
+  const comment = String(body.comment ?? '').trim();
+  if (comment.length > MAX_RATING_COMMENT) throw badRequest('VALIDATION_ERROR', `評價說明不可超過 ${MAX_RATING_COMMENT} 字`);
+  const rating = value ? { value, comment: value === ANSWER_RATINGS.DOWN ? comment : '', ratedAt: new Date() } : null;
+  message.rating = rating;
+  await message.save();
+  const questionId = message.runtime?.questionId;
+  if (questionId) {
+    await Question.updateOne({ _id: questionId, userId: user._id }, rating ? { $set: { rating } } : { $unset: { rating: 1 } });
+  }
+  return presentMessage(message);
+}
+
 /** A pending message older than this is considered abandoned (e.g. server restart). */
 async function failStalePendingMessages(olderThanMs = 10 * 60 * 1000) {
   const { modifiedCount } = await Message.updateMany(
@@ -223,6 +252,7 @@ module.exports = {
   listMessages,
   sendMessage,
   retryMessage,
+  rateMessage,
   failStalePendingMessages,
   presentMessage,
 };

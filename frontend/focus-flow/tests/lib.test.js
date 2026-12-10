@@ -86,4 +86,24 @@ describe('api client', () => {
     expect(apiUrl('https://example.com/x')).toBe('https://example.com/x');
     expect(apiUrl('/api/videos/1/stream?token=t')).toBe('/api/videos/1/stream?token=t');
   });
+
+  test('CSV downloads use the Chinese file name from Content-Disposition', async () => {
+    const name = '資料庫系統_提問紀錄_20261210.csv';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('﻿提問時間\r\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv', 'Content-Disposition': `attachment; filename="____.csv"; filename*=UTF-8''${encodeURIComponent(name)}` },
+      }),
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:csv');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await expect(api.courses.exportQuestions('c1')).resolves.toBe(name);
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  test('a failed download keeps the server error message', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(403, { success: false, error: { code: 'COURSE_MANAGE_DENIED', message: '只有課程教師或管理員可以管理此課程' } }));
+    await expect(api.courses.exportStudents('c1')).rejects.toMatchObject({ status: 403, code: 'COURSE_MANAGE_DENIED' });
+  });
 });

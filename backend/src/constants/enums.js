@@ -44,7 +44,11 @@ const NOTIFICATION_SOURCES = Object.freeze({
   VIDEO_COMPLETED: 'video_completed',
   SYSTEM_MAINTENANCE: 'system_maintenance',
   SHORT_ASSET_REJECTED: 'short_asset_rejected',
+  COURSE_ANNOUNCEMENT: 'course_announcement',
 });
+
+/** Student verdict on one AI answer (👍 / 👎). */
+const ANSWER_RATINGS = Object.freeze({ UP: 'up', DOWN: 'down' });
 
 const SHORT_SCRIPT_STATUSES = Object.freeze({
   EVIDENCE_READY: 'evidence_ready',
@@ -104,6 +108,7 @@ module.exports = {
   QUESTION_SOURCES,
   USAGE_EVENTS,
   NOTIFICATION_SOURCES,
+  ANSWER_RATINGS,
   SHORT_SCRIPT_STATUSES,
   SHORT_SCRIPT_FEEDBACK_TYPES,
   SHORT_ASSET_STATUSES,

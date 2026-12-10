@@ -107,6 +107,15 @@ const paths = {
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
   shield: <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" />,
   megaphone: <path d="M3 10v4h4l7 5V5L7 10zM17 9a4 4 0 0 1 0 6" />,
+  thumbUp: <path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7" />,
+  thumbDown: <path d="M7 13V4H4v9zM7 13l4 8a2 2 0 0 0 2-2v-4h5.5a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 17.3 4H7" />,
+  download: <path d="M12 4v11M7 10l5 5 5-5M4 20h16" />,
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l9-9M17 6l3 3M14.5 8.5l2.5 2.5" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18, className = '', title }) {

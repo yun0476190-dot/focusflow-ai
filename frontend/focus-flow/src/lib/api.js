@@ -52,7 +52,10 @@ export async function request(method, path, { body, form, query, signal, raw = f
     throw new ApiError(0, 'NETWORK_ERROR', '無法連線到伺服器，請確認網路或稍後再試');
   }
   if (raw) {
-    if (!response.ok) throw new ApiError(response.status, 'HTTP_ERROR', `請求失敗（${response.status}）`);
+    if (!response.ok) {
+      const error = (await response.json().catch(() => null))?.error || {};
+      throw new ApiError(response.status, error.code || 'HTTP_ERROR', error.message || `請求失敗（${response.status}）`, error.details);
+    }
     return response;
   }
   let json = null;
@@ -116,6 +119,27 @@ const del = (path) => request('DELETE', path);
 const postForm = (path, form) => request('POST', path, { form });
 const putForm = (path, form) => request('PUT', path, { form });
 
+/**
+ * Downloads an authenticated file (CSV exports) under the name the server suggests in
+ * Content-Disposition (filename* carries the Chinese name). Returns that name.
+ */
+export async function downloadFile(path, query) {
+  const response = await request('GET', path, { query, raw: true });
+  const disposition = response.headers.get('content-disposition') || '';
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plain = disposition.match(/filename="([^"]+)"/i);
+  const name = encoded ? decodeURIComponent(encoded[1]) : plain ? plain[1] : 'download.csv';
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
+}
+
 /** Fetches an authenticated binary resource and returns an object URL (caller revokes it). */
 export async function fetchObjectUrl(path) {
   const response = await request('GET', path, { raw: true });
@@ -149,6 +173,9 @@ export const api = {
     list: (query) => get('/api/courses', query),
     create: (body) => post('/api/courses', body),
     get: (id) => get(`/api/courses/${id}`),
+    join: (code) => post('/api/courses/join', { code }),
+    regenerateJoinCode: (id) => post(`/api/courses/${id}/join-code`),
+    disableJoinCode: (id) => del(`/api/courses/${id}/join-code`),
     update: (id, body) => patch(`/api/courses/${id}`, body),
     remove: (id) => del(`/api/courses/${id}`),
     videos: (id) => get(`/api/courses/${id}/videos`),
@@ -192,6 +219,13 @@ export const api = {
     revoke: (id, studentId) => del(`/api/courses/${id}/enrollments/${studentId}`),
     faqs: (id) => get(`/api/courses/${id}/faqs`),
     clearFaqs: (id) => del(`/api/courses/${id}/faqs`),
+    deleteFaq: (id, faqId) => del(`/api/courses/${id}/faqs/${faqId}`),
+    ratings: (id, query) => get(`/api/courses/${id}/answer-ratings`, query),
+    announcements: (id) => get(`/api/courses/${id}/announcements`),
+    createAnnouncement: (id, body) => post(`/api/courses/${id}/announcements`, body),
+    deleteAnnouncement: (id, announcementId) => del(`/api/courses/${id}/announcements/${announcementId}`),
+    exportQuestions: (id) => downloadFile(`/api/courses/${id}/exports/questions`),
+    exportStudents: (id) => downloadFile(`/api/courses/${id}/exports/students`),
     conversations: (id) => get(`/api/courses/${id}/conversations`),
     createConversation: (id, body) => post(`/api/courses/${id}/conversations`, body),
     scriptTopics: (id) => get(`/api/courses/${id}/short-scripts/topics`),
@@ -218,6 +252,8 @@ export const api = {
     update: (id, body) => patch(`/api/videos/${id}`, body),
     remove: (id) => del(`/api/videos/${id}`),
     transcript: (id) => get(`/api/videos/${id}/transcript`),
+    updateSegment: (id, segmentId, text) => patch(`/api/videos/${id}/transcript/${encodeURIComponent(segmentId)}`, { text }),
+    replaceInTranscript: (id, find, replace) => post(`/api/videos/${id}/transcript/replace`, { find, replace }),
     processing: (id) => get(`/api/videos/${id}/processing`),
     retry: (id) => post(`/api/videos/${id}/processing/retry`),
     retryYoutube: (id) => post(`/api/videos/${id}/youtube/retry`),
@@ -232,6 +268,7 @@ export const api = {
     messages: (id) => get(`/api/conversations/${id}/messages`),
     send: (id, content) => post(`/api/conversations/${id}/messages`, { content }),
     retry: (id, messageId) => post(`/api/conversations/${id}/messages/${messageId}/retry`),
+    rate: (id, messageId, value, comment) => put(`/api/conversations/${id}/messages/${messageId}/rating`, { value, comment }),
     rename: (id, title) => patch(`/api/conversations/${id}`, { title }),
     remove: (id) => del(`/api/conversations/${id}`),
   },
@@ -293,6 +330,7 @@ export const api = {
     videos: (query) => get('/api/admin/videos', query),
     events: (query) => get('/api/admin/events', query),
     questions: (query) => get('/api/admin/questions', query),
+    exportQuestions: (query) => downloadFile('/api/admin/questions/export', query),
     systemStatus: () => get('/api/admin/system-status'),
     broadcast: (body) => post('/api/admin/notifications', body),
     feedback: (query) => get('/api/admin/feedback', query),

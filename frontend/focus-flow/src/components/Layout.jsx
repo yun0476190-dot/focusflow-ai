@@ -93,6 +93,7 @@ function NotificationBell() {
     }
     setOpen(false);
     if (item.videoId && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?video=${item.videoId}`);
+    else if (item.source === 'course_announcement' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=announcements`);
     else if (item.scriptId) navigate('/studio');
   };
 

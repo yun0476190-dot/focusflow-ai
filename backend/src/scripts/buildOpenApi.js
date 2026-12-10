@@ -56,7 +56,7 @@ function buildSpec() {
     } else if (body) {
       op.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' }, example: body } } };
     }
-    if (['POST'].includes(method) && /register|courses$|enrollments$|conversations$|short-scripts$|shorts$|bind-token|video-batches$|videos$|link$|attach$|feedback$|admin\/users$|admin\/notifications/.test(route)) {
+    if (['POST'].includes(method) && /register|courses$|enrollments$|conversations$|short-scripts$|shorts$|bind-token|video-batches$|videos$|link$|attach$|feedback$|admin\/users$|admin\/notifications|announcements$/.test(route)) {
       op.responses[201] = op.responses[200];
     }
     paths[route.replace(/^\/api/, '')] = paths[route.replace(/^\/api/, '')] || {};

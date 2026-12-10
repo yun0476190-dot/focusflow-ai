@@ -321,7 +321,7 @@ async function getTranscript(user, videoId) {
   await assertCanViewVideo(user, video);
   const segments = await VideoSegment.find({ videoId: String(video._id) })
     .sort({ startSec: 1 })
-    .select('segmentId chunkId startSec endSec text')
+    .select({ segmentId: 1, chunkId: 1, startSec: 1, endSec: 1, text: 1, corrections: { $slice: -1 } })
     .limit(5000)
     .lean();
   return {
@@ -332,6 +332,8 @@ async function getTranscript(user, videoId) {
       startSec: s.startSec ?? 0,
       endSec: s.endSec ?? s.startSec ?? 0,
       text: s.text || '',
+      // Corrected by the teacher after transcription (逐字稿編輯).
+      edited: Boolean(s.corrections?.length),
     })),
   };
 }

@@ -15,6 +15,7 @@ module.exports = {
   Faq: require('./faq.model'),
   LineBindToken: require('./lineBindToken.model'),
   Notification: require('./notification.model'),
+  Announcement: require('./announcement.model'),
   Clip: require('./clip.model'),
   Conversation: require('./conversation.model'),
   Message: require('./message.model'),

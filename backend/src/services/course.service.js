@@ -22,8 +22,10 @@ const {
   findActiveEnrollment,
   assertCanAccessCourse,
   assertCanManageCourse,
+  canManageCourse,
   listAccessibleCourseIdsForStudent,
 } = require('./courseAccess.service');
+const { purgeCourseAnnouncements } = require('./announcement.service');
 const { collectScopedVideos } = require('./bridgeScope.service');
 const { clearLineScopeForCourse } = require('./enrollment.service');
 const { presentVideo, purgeVideo } = require('./video.service');
@@ -155,6 +157,8 @@ async function getCourse(user, courseId) {
   if (course.deletedAt) throw notFound('COURSE_NOT_FOUND', '找不到課程');
   await assertCanAccessCourse(user, course);
   const [decorated] = await decorateCourses([course.toObject()], { forStudentId: isStudent(user) ? user._id : null });
+  // The invite code is the teacher's to share; students never receive it from the API.
+  if (canManageCourse(user, course)) decorated.joinCode = course.joinCode || null;
   return decorated;
 }
 
@@ -221,6 +225,7 @@ async function deleteCourse(user, courseId) {
     LineBindToken.deleteMany({ courseId: course._id }),
   ]);
   await clearLineScopeForCourse(course._id);
+  const announcementsDeleted = await purgeCourseAnnouncements(course._id);
   await Course.deleteOne({ _id: course._id });
   return {
     id: String(course._id),
@@ -233,6 +238,7 @@ async function deleteCourse(user, courseId) {
     batchesDeleted: batches.deletedCount,
     shortScriptsDeleted: scripts.deletedCount,
     shortAssetsArchived: assets.modifiedCount,
+    announcementsDeleted,
   };
 }
 
