@@ -6,7 +6,7 @@
 
 ```
 frontend/focus-flow   React 19 + Vite SPA（學生／教師／管理員三種介面）
-backend               Node.js + Express + Mongoose REST API（104 個端點，OpenAPI 文件）
+backend               Node.js + Express + Mongoose REST API（105 個端點，OpenAPI 文件）
 STT_Whisper           Python AI Pipeline：語音辨識（faster-whisper）→ 正規化 → 切段 → 向量 → 寫入 MongoDB
 database              集合與索引說明、Atlas 向量索引定義
 deploy                nginx 站台設定、PM2 設定
@@ -26,7 +26,7 @@ LINE 平台 ──► /api/line/webhook（簽章驗證後立即回 200，背景�
 
 | 角色 | 功能 |
 |---|---|
-| 學生 | 註冊登入、忘記密碼（Email 驗證碼）、課程影片播放（YouTube／本機串流，可續播）、逐字稿跟隨播放與點選跳轉、AI 助教多輪對話（引用出處可跳到影片時間點）、每日提問額度、學習進度（看到 80% 視為看完）、LINE 綁定（QR Code／綁定訊息）、短影片牆、通知、問題回報 |
+| 學生 | 註冊登入、忘記密碼（Email 驗證碼）、課程影片播放（YouTube／本機串流，可續播）、逐字稿跟隨播放與點選跳轉、AI 助教多輪對話（引用出處可跳到影片時間點）、每日提問額度、學習進度（看到 80% 視為看完）、LINE 綁定（QR Code／綁定訊息；未設定 LINE 金鑰時改用網頁上的 LINE 模擬器）、短影片牆、通知、問題回報 |
 | 教師 | 課程 CRUD 與發布、影片上傳（單支／批次 ≤10 支／YouTube 或網址／掛載其他課程影片）、**附 .srt/.vtt 字幕可略過語音辨識**、處理狀態與重試、修課名單（Email 加入、CSV 匯入）、FAQ 快取管理、教學儀表板（每日提問、熱門問題、被引用影片、學生進度）、短影片工作室（候選主題 → 凍結證據 → 八段式腳本 → 審核 → 成品三步驟審核 → 發布） |
 | 管理員 | 系統總覽、使用者管理（角色、停用、每日上限、重設密碼）、所有課程與影片、提問與事件紀錄、問題回報處理、系統公告推播、整合服務狀態與警告、短影片 YouTube 可用性同步 |
 
@@ -87,7 +87,8 @@ pip install -r requirements.txt
 | `QA_VECTOR_SEARCH_MODE` | `memory` | `atlas`（見 [database/README.md](database/README.md)） |
 | `QA_DAILY_LIMIT` | 5 | 每位學生每日提問數（網站＋LINE 合併；管理員可個別覆寫） |
 | `PROCESSING_WEBHOOK_SECRET` | 空 | 必填，Pipeline 回報狀態用 |
-| `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_BASIC_ID` | 空（回覆寫入 outbox 記錄） | LINE Developers 取得；Webhook URL 設為 `https://網域/api/line/webhook` |
+| `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_BASIC_ID` | 空（回覆寫入 outbox 記錄；學生頁面提供 LINE 模擬器） | LINE Developers 取得；Webhook URL 設為 `https://網域/api/line/webhook` |
+| `LINE_SIMULATOR` | `auto`（未設定 LINE 金鑰時啟用） | `on`／`off` 強制開關網頁 LINE 模擬器 |
 | `YOUTUBE_UPLOAD_MODE` | `disabled` | `live`＋OAuth 憑證；`mock` 只供開發 |
 | `SHORT_SCRIPT_AUTOMATION_ENABLED` | `true`（範例檔） | 短影片腳本功能開關，關閉時相關 API 回 404 |
 | `MAIL_TRANSPORT` | `console`（驗證碼印在後端 log） | `smtp`＋SMTP 設定 |
@@ -97,8 +98,8 @@ pip install -r requirements.txt
 ## 測試
 
 ```bash
-cd backend && npm test                                  # 68 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
-cd frontend/focus-flow && npm test && npm run build     # 17 項：API 客戶端、路由、圖表、登入流程
+cd backend && npm test                                  # 71 項：API、存取控制、問答流程、LINE、短影片、OpenAPI 文件一致性、真實 Pipeline 端對端
+cd frontend/focus-flow && npm test && npm run build     # 18 項：API 客戶端、路由、圖表、登入流程
 cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字幕匯入、正規化、與 JS 的嵌入向量一致性
 ```
 
@@ -129,7 +130,7 @@ cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字�
 | `MAIL_TRANSPORT=console` | 忘記密碼的驗證碼只寫在 Render 的 Logs | 需要時改設 SMTP（見 `.env.example`） |
 | Gemini 免費模型常「experiencing high demand」 | 個別提問變慢或失敗 | 自動依序改用 `ANSWER_FALLBACK_MODELS`；全部失敗時直接摘錄逐字稿回答（標示「AI 助教目前忙碌」，不寫入 FAQ 快取）；找不到可摘錄的片段才回報錯誤，且不扣提問次數 |
 
-LINE 助教：在 Render 的 Environment 加上 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_BASIC_ID`，並把 LINE Developers 的 Webhook URL 設為 `https://你的網址/api/line/webhook`。
+LINE 助教：尚未設定時，學生的「LINE 助教」頁面會出現「LINE 模擬器」，可在網頁上完成綁定、切換課程與提問（走同一套 LINE 對話邏輯，提問次數照常計算）。要接上真正的 LINE，在 Render 的 Environment 加上 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_BASIC_ID`，並把 LINE Developers 的 Webhook URL 設為 `https://你的網址/api/line/webhook`；設定完成後模擬器自動隱藏。
 
 ## 部署（Linux 伺服器）
 
@@ -152,7 +153,7 @@ LINE 助教：在 Render 的 Environment 加上 `LINE_CHANNEL_SECRET`、`LINE_CH
 - **媒體 token**：本機影片與短影片不以靜態檔案公開，而是以短效 JWT 串流（支援 Range），每次播放都重新檢查修課權限。
 - **向量契約**：片段記錄嵌入的 provider / model / 維度，檢索只比對相同契約的片段；更換模型不會混用不同向量空間。
 - **FAQ 快取指紋**：快取答案綁定模型、提示詞版本與檢索參數，設定變更後舊答案自動失效；影片更新或刪除時清除相關課程快取。
-- **無金鑰開發模式**：嵌入（雜湊向量，JS 與 Python 結果一致）、擷取式回答、YouTube／LINE／Email 都有本機替代，記憶體資料庫自動匯入示範資料。
+- **無金鑰開發模式**：嵌入（雜湊向量，JS 與 Python 結果一致）、擷取式回答、YouTube／LINE（網頁 LINE 模擬器）／Email 都有本機替代，記憶體資料庫自動匯入示範資料。
 - **擷取式回答的相關性門檻**：沒有語言模型時，只有分數達 `QA_MIN_RELEVANCE_SCORE` 且與問題有實際字詞重疊的片段才會被引用，否則回覆「資料庫片段不足」。
 - 前端未使用手冊提及的 three.js / GSAP 動畫，以減少套件體積並維持低階設備的流暢度；介面為深色酒紅／橘色主題，支援手機版面。
 

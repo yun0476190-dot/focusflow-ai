@@ -27,4 +27,7 @@ module.exports = {
   setActiveCourse: asyncHandler(async (req, res) => {
     sendSuccess(res, await lineService.setActiveCourse(req.user, req.body?.courseId));
   }),
+  simulate: asyncHandler(async (req, res) => {
+    sendSuccess(res, await lineService.simulateEvent(req.user, req.body || {}));
+  }),
 };

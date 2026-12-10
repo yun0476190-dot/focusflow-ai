@@ -77,7 +77,11 @@ async function systemStatus() {
     answer: { provider, model, promptVersion: env.qa.promptVersion, faqCacheEnabled: env.qa.faqCacheEnabled, dailyLimit: env.qa.dailyLimit, tokens },
     pipeline: { ...python, queue: queue.snapshot(), batchPipelineEnabled: env.stt.batchPipelineEnabled },
     youtube: youtubeUpload.snapshot(),
-    line: { configured: lineClient.isConfigured() && Boolean(env.line.channelSecret), basicId: env.line.basicId || null },
+    line: {
+      configured: lineClient.isConfigured() && Boolean(env.line.channelSecret),
+      basicId: env.line.basicId || null,
+      simulator: lineClient.isSimulatorEnabled(),
+    },
     mail: { configured: isMailConfigured(), transport: env.mail.transport },
     shortScripts: { enabled: env.shortScript.automationEnabled },
     uploads: { dir: env.upload.dir, writable: isWritable(env.upload.dir), maxVideoSizeMb: env.upload.maxVideoSizeMb },

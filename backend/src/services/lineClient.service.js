@@ -1,14 +1,31 @@
 'use strict';
 
+const { AsyncLocalStorage } = require('async_hooks');
 const { env } = require('../config/env');
 const logger = require('../utils/logger');
 
 const MAX_TEXT = 4900;
 /** Messages "sent" while LINE is not configured (dev/test); tests assert on this. */
 const outbox = [];
+/** While set, LINE API calls made in this async context are recorded here instead of sent. */
+const capture = new AsyncLocalStorage();
 
 function isConfigured() {
   return Boolean(env.line.channelAccessToken);
+}
+
+/** The web simulator stands in for LINE: on by default only while the Messaging API keys are missing. */
+function isSimulatorEnabled() {
+  if (env.line.simulator === 'on') return true;
+  if (env.line.simulator === 'off') return false;
+  return !(isConfigured() && env.line.channelSecret);
+}
+
+/** Runs fn with every LINE API call it makes captured (never sent); resolves to those calls. */
+async function captureCalls(fn) {
+  const calls = [];
+  await capture.run(calls, fn);
+  return calls;
 }
 
 function textMessage(text, quickReplyItems = null) {
@@ -18,6 +35,11 @@ function textMessage(text, quickReplyItems = null) {
 }
 
 async function callLine(path, body) {
+  const captured = capture.getStore();
+  if (captured) {
+    captured.push({ path, body });
+    return { ok: true, simulated: true };
+  }
   if (!isConfigured()) {
     outbox.push({ path, body, at: new Date() });
     if (outbox.length > 200) outbox.shift();
@@ -57,4 +79,4 @@ function startLoading(chatId, seconds = 20) {
   return callLine('/v2/bot/chat/loading/start', { chatId, loadingSeconds: seconds });
 }
 
-module.exports = { isConfigured, textMessage, reply, push, startLoading, outbox, MAX_TEXT };
+module.exports = { isConfigured, isSimulatorEnabled, captureCalls, textMessage, reply, push, startLoading, outbox, MAX_TEXT };

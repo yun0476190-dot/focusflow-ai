@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle, useInterval } from '../../lib/hooks.js';
 import { formatDateTime } from '../../lib/format.js';
 import { Alert, Badge, Button, Card, CopyButton, ErrorBox, PageHeader, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
+import { LineSimulator } from './LineSimulator.jsx';
 
 function Countdown({ until, onExpire }) {
   const [now, setNow] = useState(Date.now());
@@ -26,7 +27,7 @@ const COMMANDS = [
   ['說明', '顯示使用說明'],
 ];
 
-export function LinePage() {
+export function LinePage({ user }) {
   useDocumentTitle('LINE 助教');
   const status = useAsync(() => api.line.status(), []);
   const courses = useAsync(() => api.courses.list(), []);
@@ -34,22 +35,37 @@ export function LinePage() {
   const [bind, setBind] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [outgoing, setOutgoing] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
   const data = status.data;
+  const wasBound = useRef(false);
+
+  useEffect(() => {
+    wasBound.current = Boolean(data?.bound);
+  }, [data?.bound]);
+
+  /** Status from polling or from a simulator reply; announces a new binding once. */
+  const applyStatus = (next) => {
+    if (!next) return;
+    if (next.bound && !wasBound.current) {
+      setBind(null);
+      toast('LINE 綁定成功！');
+    }
+    wasBound.current = Boolean(next.bound);
+    status.setData(next);
+  };
 
   // While a bind code is outstanding, watch for the webhook to complete the binding.
   useInterval(
     async () => {
       const next = await api.line.status().catch(() => null);
-      if (next?.bound) {
-        status.setData(next);
-        setBind(null);
-        toast('LINE 綁定成功！');
-      }
+      if (next?.bound) applyStatus(next);
     },
     bind && !data?.bound ? 4000 : null,
   );
+
+  const sendToSimulator = (text) => setOutgoing({ id: Date.now(), text });
 
   const createToken = async () => {
     setBusy(true);
@@ -89,7 +105,10 @@ export function LinePage() {
     <>
       <PageHeader title="LINE 助教" subtitle="綁定後可在 LINE 直接詢問課程問題，提問次數與網站合併計算" />
       <ErrorBox error={status.error} onRetry={status.reload} />
-      {data && !data.configured ? (
+      {data && !data.configured && data.simulator ? (
+        <Alert tone="info">伺服器尚未設定 LINE Messaging API 金鑰，目前以下方的「LINE 模擬器」代替真正的 LINE：綁定、切換課程與提問流程都相同，提問次數照常計算。</Alert>
+      ) : null}
+      {data && !data.configured && !data.simulator ? (
         <Alert tone="warning">伺服器尚未設定 LINE Messaging API 金鑰，綁定碼仍可產生，但需完成設定後 LINE 才會回覆。</Alert>
       ) : null}
       {data?.bound ? (
@@ -98,6 +117,7 @@ export function LinePage() {
             <div className="stack">
               <div className="row">
                 <Badge tone="good" label="已綁定" />
+                {data.simulated ? <Badge tone="info" label="模擬 LINE" /> : null}
                 <span className="muted small">綁定時間 {formatDateTime(data.lineBindAt)}</span>
               </div>
               <label className="field">
@@ -163,6 +183,13 @@ export function LinePage() {
                   </div>
                 ) : null}
                 <div className="stack">
+                  {data?.simulator ? (
+                    <div>
+                      <Button variant="primary" icon="send" onClick={() => sendToSimulator(bind.bindMessage)}>
+                        傳送到 LINE 模擬器
+                      </Button>
+                    </div>
+                  ) : null}
                   {bind.lineMessageUrl ? (
                     <a className="btn btn-primary" href={bind.lineMessageUrl} target="_blank" rel="noreferrer">
                       在 LINE 開啟並傳送
@@ -180,11 +207,18 @@ export function LinePage() {
                 </div>
               </div>
             ) : (
-              <p className="muted">產生綁定碼後，這裡會顯示 QR Code 與要傳送的訊息。</p>
+              <p className="muted">
+                {data?.simulator ? '產生綁定碼後，可一鍵傳送到下方的 LINE 模擬器完成綁定。' : '產生綁定碼後，這裡會顯示 QR Code 與要傳送的訊息。'}
+              </p>
             )}
           </Card>
         </div>
       )}
+      {data?.simulator ? (
+        <Card title="LINE 模擬器" subtitle="與真正的 LINE 助教使用同一套對話邏輯；設定 LINE 金鑰後此區會自動隱藏">
+          <LineSimulator storageKey={`focusflow:line-sim:${user?.id || 'me'}`} bound={data.bound} outgoing={outgoing} onStatus={applyStatus} />
+        </Card>
+      ) : null}
     </>
   );
 }

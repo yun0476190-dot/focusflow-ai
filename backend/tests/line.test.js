@@ -149,3 +149,72 @@ test('teachers cannot create bind tokens', async () => {
   const { teacher } = await setup();
   assert.equal((await h.call('POST', '/api/line/bind-token', { token: teacher.token, body: {} })).status, 403);
 });
+
+/* ---------------------------------------------------------------- web simulator */
+
+const { env } = require('../src/config/env');
+
+const simulate = (token, body) => h.call('POST', '/api/line/simulator', { token, body });
+
+test('the simulator runs the real LINE flow and returns replies instead of sending them', async () => {
+  const { student, course, course2 } = await setup();
+
+  const welcome = await simulate(student.token, { type: 'follow' });
+  assert.equal(welcome.status, 200);
+  assert.match(welcome.body.data.messages[0].text, /綁定碼/);
+  assert.equal(welcome.body.data.status.simulator, true);
+
+  const unbound = await simulate(student.token, { text: '外來鍵是什麼' });
+  assert.match(unbound.body.data.messages[0].text, /綁定碼/);
+
+  const token = await h.call('POST', '/api/line/bind-token', { token: student.token, body: { courseId: String(course._id) } });
+  const bound = await simulate(student.token, { text: token.body.data.bindMessage });
+  assert.match(bound.body.data.messages[0].text, /綁定成功/);
+  assert.equal(bound.body.data.status.bound, true);
+  assert.equal(bound.body.data.status.simulated, true);
+  assert.equal(bound.body.data.status.activeCourse.title, '資料庫');
+
+  const answer = await simulate(student.token, { text: '外來鍵的功能是什麼' });
+  assert.match(answer.body.data.messages[0].text, /參考影片片段/);
+  const q = await h.models.Question.findOne({ userId: student.user._id }).lean();
+  assert.equal(q.source, 'line');
+
+  const picker = await simulate(student.token, { text: '切換課程' });
+  assert.equal(picker.body.data.messages[0].type, 'template');
+  const switched = await simulate(student.token, { type: 'postback', data: `action=select_course&courseId=${course2._id}` });
+  assert.match(switched.body.data.messages[0].text, /已切換到課程：演算法/);
+  assert.equal(switched.body.data.status.activeCourse.title, '演算法');
+
+  assert.deepEqual(lineClient.outbox, [], 'simulated replies never reach the LINE API path');
+});
+
+test('the simulator binds only the signed-in student and validates input', async () => {
+  const { student } = await setup();
+  const other = await h.createUser('student');
+  const othersToken = await h.call('POST', '/api/line/bind-token', { token: other.token, body: {} });
+  const stolen = await simulate(student.token, { text: othersToken.body.data.token });
+  assert.match(stolen.body.data.messages[0].text, /無效或已過期/);
+  const otherDoc = await h.models.User.findById(other.user._id).lean();
+  assert.equal(otherDoc.lineUserId, undefined);
+
+  assert.equal((await simulate(student.token, { text: '   ' })).status, 400);
+  assert.equal((await simulate(student.token, { text: 'x'.repeat(501) })).status, 400);
+  assert.equal((await simulate(student.token, { type: 'image' })).status, 400);
+  const teacher = await h.createUser('teacher');
+  assert.equal((await simulate(teacher.token, { text: '說明' })).status, 403);
+});
+
+test('the simulator turns itself off once the Messaging API is configured', async () => {
+  const { student } = await setup();
+  const saved = env.line.channelAccessToken;
+  env.line.channelAccessToken = 'configured-token';
+  try {
+    const res = await simulate(student.token, { text: '說明' });
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'LINE_SIMULATOR_DISABLED');
+    const status = await h.call('GET', '/api/line/status', { token: student.token });
+    assert.equal(status.body.data.simulator, false);
+  } finally {
+    env.line.channelAccessToken = saved;
+  }
+});

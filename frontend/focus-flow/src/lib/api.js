@@ -249,6 +249,7 @@ export const api = {
     bindToken: (courseId) => post('/api/line/bind-token', courseId ? { courseId } : {}),
     unbind: () => del('/api/line/binding'),
     setActiveCourse: (courseId) => put('/api/line/active-course', { courseId }),
+    simulate: (payload) => post('/api/line/simulator', payload),
   },
   scripts: {
     get: (id) => get(`/api/short-scripts/${id}`),

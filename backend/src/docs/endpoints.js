@@ -32,6 +32,7 @@ module.exports = [
   ['GET', '/api/line/status', 'LINE', 'student', 'LINE 綁定狀態與目前課程'],
   ['DELETE', '/api/line/binding', 'LINE', 'student', '解除 LINE 綁定'],
   ['PUT', '/api/line/active-course', 'LINE', 'student', '由網站切換 LINE 提問課程', { courseId: '665f0c0f2a8b4c3d2e1f0a9b' }],
+  ['POST', '/api/line/simulator', 'LINE', 'student', 'LINE 模擬器：以本人的模擬 LINE 帳號送出訊息（message／postback／follow），回傳機器人的回覆（未設定 LINE 金鑰時啟用）', { type: 'message', text: '額度' }],
 
   // pipeline webhooks
   ['POST', '/api/internal/videos/{videoId}/processing/start', 'Pipeline', 'secret', 'queued → processing（重送冪等）'],

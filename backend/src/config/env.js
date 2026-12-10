@@ -164,6 +164,8 @@ const env = {
     basicId: str('LINE_BOT_BASIC_ID', ''),
     addFriendUrl: str('LINE_BOT_ADD_FRIEND_URL', ''),
     apiBase: str('LINE_API_BASE', 'https://api.line.me'),
+    // Web chat that stands in for LINE: auto = only while the Messaging API keys are missing | on | off
+    simulator: str('LINE_SIMULATOR', 'auto').toLowerCase(),
   },
 
   youtube: {

@@ -46,7 +46,7 @@ const ROUTES = {
     ['/', (p, user) => <StudentHome user={user} />],
     ['/courses', () => <StudentCourses />],
     ['/courses/:courseId', (p, user) => <CourseStudy key={p.courseId} courseId={p.courseId} user={user} />],
-    ['/line', () => <LinePage />],
+    ['/line', (p, user) => <LinePage user={user} />],
     ...COMMON,
   ],
   teacher: [

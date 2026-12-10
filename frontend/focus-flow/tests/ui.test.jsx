@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { DailyQuestionsChart, RankBars } from '../src/components/Charts.jsx';
 import { FeedbackProvider } from '../src/components/ui.jsx';
 import App from '../src/App.jsx';
+import { LineSimulator } from '../src/pages/student/LineSimulator.jsx';
 import { getSession, setSession } from '../src/lib/session.js';
 
 afterEach(() => {
@@ -134,5 +135,48 @@ describe('dialogs', () => {
     }
     expect(description.value).toBe('影片無法播放');
     expect(screen.getByText(/6\/2000/)).toBeTruthy();
+  });
+});
+
+describe('line simulator', () => {
+  test('greets a new chat, renders course buttons and sends their postback', async () => {
+    sessionStorage.clear();
+    const status = { bound: true, simulated: true, simulator: true, activeCourse: { id: 'c2', title: '演算法' } };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const body = JSON.parse(init.body);
+      if (body.type === 'follow') return jsonResponse({ messages: [{ type: 'text', text: '歡迎使用 FocusFlow AI 助教！' }], status: { bound: false } });
+      if (body.type === 'message') {
+        return jsonResponse({
+          messages: [
+            {
+              type: 'template',
+              altText: '請選擇要提問的課程：',
+              template: { type: 'buttons', text: '請選擇要提問的課程：', actions: [{ type: 'postback', label: '演算法', data: 'action=select_course&courseId=c2', displayText: '切換到 演算法' }] },
+            },
+          ],
+          status: { bound: true },
+        });
+      }
+      return jsonResponse({ messages: [{ type: 'text', text: '已切換到課程：演算法\nhttps://youtu.be/abc?t=5' }], status });
+    });
+    const onStatus = vi.fn();
+    render(<LineSimulator storageKey="test-sim" bound={false} onStatus={onStatus} />);
+    expect(await screen.findByText('歡迎使用 FocusFlow AI 助教！')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('輸入 LINE 訊息'), { target: { value: '切換課程' } });
+    fireEvent.click(screen.getByRole('button', { name: '傳送' }));
+    fireEvent.click(await screen.findByRole('button', { name: '演算法' }));
+
+    expect(await screen.findByText('切換到 演算法')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'https://youtu.be/abc?t=5' })).toBeTruthy();
+    const sent = fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)]);
+    expect(sent.map(([url]) => url)).toEqual(['/api/line/simulator', '/api/line/simulator', '/api/line/simulator']);
+    expect(sent.map(([, body]) => body)).toEqual([
+      { type: 'follow' },
+      { type: 'message', text: '切換課程' },
+      { type: 'postback', data: 'action=select_course&courseId=c2' },
+    ]);
+    expect(onStatus).toHaveBeenLastCalledWith(status);
+    expect(JSON.parse(sessionStorage.getItem('test-sim')).length).toBe(5);
   });
 });

@@ -57,6 +57,7 @@ router.post('/line/bind-token', authenticate, studentOnly, line.bindToken);
 router.get('/line/status', authenticate, studentOnly, line.status);
 router.delete('/line/binding', authenticate, studentOnly, line.unbind);
 router.put('/line/active-course', authenticate, studentOnly, line.setActiveCourse);
+router.post('/line/simulator', authenticate, studentOnly, line.simulate);
 
 /* ---------------------------------------------------------------- Pipeline webhooks */
 router.post('/internal/videos/:videoId/processing/start', requireProcessingSecret, video.processingStart);

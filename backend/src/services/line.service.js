@@ -6,7 +6,7 @@ const Course = require('../models/course.model');
 const LineBindToken = require('../models/lineBindToken.model');
 const { env } = require('../config/env');
 const { ROLES, LINE_CONVERSATION_STATES, QUESTION_SOURCES } = require('../constants/enums');
-const { AppError, badRequest, forbidden } = require('../utils/appError');
+const { AppError, badRequest, forbidden, notFound } = require('../utils/appError');
 const { isObjectId } = require('../utils/objectId');
 const { truncate } = require('../utils/textEncoding');
 const logger = require('../utils/logger');
@@ -22,6 +22,9 @@ const COURSE_TOKEN = /^BIND:([a-f0-9]{64}):COURSE:([a-f0-9]{24})$/i;
 const SWITCH_COMMANDS = new Set(['切換課程', '選擇課程', '課程', '換課程', 'switch']);
 const HELP_COMMANDS = new Set(['說明', '幫助', 'help', '?', '？', '使用說明']);
 const QUOTA_COMMANDS = new Set(['額度', '剩餘次數', '次數', 'quota']);
+/** Simulated LINE user ids; real ones are "U" + 32 hex, so the two never collide. */
+const SIMULATOR_USER_PREFIX = 'sim-';
+const SIMULATOR_MAX_TEXT = 500;
 
 /* ------------------------------------------------------------------ web side */
 
@@ -63,9 +66,12 @@ async function getLineStatus(user) {
   }
   return {
     bound: Boolean(doc?.lineUserId),
+    /** Bound through the web simulator rather than a real LINE account. */
+    simulated: Boolean(doc?.lineUserId?.startsWith(SIMULATOR_USER_PREFIX)),
     lineBindAt: doc?.lineBindAt || null,
     activeCourse,
     configured: line.isConfigured() && Boolean(env.line.channelSecret),
+    simulator: line.isSimulatorEnabled(),
     botBasicId: env.line.basicId || null,
     addFriendUrl: env.line.addFriendUrl || null,
   };
@@ -154,7 +160,10 @@ async function promptCourseSelection(replyToken, userDoc, intro) {
 }
 
 async function handleBind(event, lineUserId, token, messageCourseId) {
-  const record = await LineBindToken.findOne({ token: token.toLowerCase(), expiresAt: { $gt: new Date() } });
+  const filter = { token: token.toLowerCase(), expiresAt: { $gt: new Date() } };
+  // In the simulator a student can only bind their own account.
+  if (event.simulatedFor) filter.userId = event.simulatedFor;
+  const record = await LineBindToken.findOne(filter);
   if (!record) {
     await line.reply(event.replyToken, line.textMessage('綁定碼無效或已過期，請回 FocusFlow 網站重新產生。'));
     return;
@@ -327,11 +336,52 @@ async function drainBackground() {
   while (background.size) await Promise.all([...background]);
 }
 
+/* ------------------------------------------------------------------ web simulator */
+
+/**
+ * Runs one event through the real webhook handlers as if this student's own LINE account sent
+ * it, and returns the bot's replies instead of sending them. Lets the LINE flow be used and
+ * demonstrated before the Messaging API keys exist.
+ * input: { type: 'message', text } | { type: 'postback', data } | { type: 'follow' }
+ */
+async function simulateEvent(user, input = {}) {
+  if (!line.isSimulatorEnabled()) throw notFound('LINE_SIMULATOR_DISABLED', 'LINE 模擬器未啟用');
+  if (user.role !== ROLES.STUDENT) throw forbidden('FORBIDDEN', '只有學生帳號可以使用 LINE 助教');
+  const type = input.type || 'message';
+  const replyToken = `sim-${crypto.randomUUID()}`;
+  const base = {
+    replyToken,
+    mode: 'active',
+    timestamp: Date.now(),
+    source: { type: 'user', userId: `${SIMULATOR_USER_PREFIX}${user.id}` },
+    simulatedFor: user._id,
+  };
+  let event;
+  if (type === 'follow') event = { ...base, type: 'follow' };
+  else if (type === 'postback') {
+    const data = String(input.data || '');
+    if (!data || data.length > 300) throw badRequest('VALIDATION_ERROR', 'postback 資料不正確');
+    event = { ...base, type: 'postback', postback: { data } };
+  } else if (type === 'message') {
+    const text = String(input.text ?? '').trim();
+    if (!text) throw badRequest('VALIDATION_ERROR', '請輸入訊息');
+    if (text.length > SIMULATOR_MAX_TEXT) throw badRequest('VALIDATION_ERROR', `訊息不能超過 ${SIMULATOR_MAX_TEXT} 字`);
+    event = { ...base, type: 'message', message: { type: 'text', id: replyToken, text } };
+  } else throw badRequest('VALIDATION_ERROR', 'type 必須是 message、postback 或 follow');
+
+  const calls = await line.captureCalls(() => handleEvent(event));
+  const messages = calls
+    .filter((call) => call.path === '/v2/bot/message/reply' && call.body.replyToken === replyToken)
+    .flatMap((call) => call.body.messages);
+  return { messages, status: await getLineStatus(user) };
+}
+
 module.exports = {
   createBindToken,
   getLineStatus,
   unbindLine,
   setActiveCourse,
+  simulateEvent,
   handleWebhookEvents,
   processInBackground,
   drainBackground,

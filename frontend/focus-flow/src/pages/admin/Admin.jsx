@@ -795,6 +795,7 @@ export function AdminSystem() {
           </StatusRow>
           <StatusRow label="LINE Bot" ok={s.line.configured}>
             {s.line.configured ? s.line.basicId || '已設定' : '未設定'}
+            {s.line.simulator ? '・學生頁面的 LINE 模擬器啟用中' : ''}
           </StatusRow>
           <StatusRow label="Email" ok={s.mail.configured}>
             {s.mail.transport}
