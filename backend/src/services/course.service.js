@@ -26,10 +26,13 @@ const {
   listAccessibleCourseIdsForStudent,
 } = require('./courseAccess.service');
 const { purgeCourseAnnouncements } = require('./announcement.service');
+const { purgeCourseTeacherQuestions } = require('./teacherQuestion.service');
 const { collectScopedVideos } = require('./bridgeScope.service');
 const { clearLineScopeForCourse } = require('./enrollment.service');
 const { presentVideo, purgeVideo } = require('./video.service');
 const { recordUsage } = require('./usageLog.service');
+const { inspectSetup, SANDBOX_LIMITS } = require('./sqlSandbox.service');
+const { normalizeRanges, addRanges, coveredSeconds, creditBudget, resumePoint, watchedPercent } = require('../utils/watchRanges');
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 2000;
@@ -46,6 +49,8 @@ function presentCourse(course, extras = {}) {
     videoCount: extras.videoCount ?? null,
     studentCount: extras.studentCount ?? null,
     progress: extras.progress ?? null,
+    aiGeneralAnswers: course.aiGeneralAnswers !== false,
+    sandbox: { sqlEnabled: Boolean(course.sandbox?.sqlEnabled), pythonEnabled: Boolean(course.sandbox?.pythonEnabled) },
     createdAt: course.createdAt,
     updatedAt: course.updatedAt,
   };
@@ -128,7 +133,49 @@ function validateCourseFields(body, { partial }) {
     if (!Object.values(COURSE_STATUSES).includes(body.status)) throw badRequest('VALIDATION_ERROR', '課程狀態不正確');
     out.status = body.status;
   }
+  if (body.aiGeneralAnswers !== undefined) {
+    if (typeof body.aiGeneralAnswers !== 'boolean') throw badRequest('VALIDATION_ERROR', 'aiGeneralAnswers 必須是 true 或 false');
+    out.aiGeneralAnswers = body.aiGeneralAnswers;
+  }
+  if (body.sandbox !== undefined) out.sandbox = validateSandbox(body.sandbox);
   return out;
+}
+
+/** { sqlEnabled?, pythonEnabled?, sqlSetup? } from a request; only the fields given. */
+function validateSandbox(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw badRequest('VALIDATION_ERROR', 'sandbox 必須是物件');
+  const out = {};
+  for (const key of ['sqlEnabled', 'pythonEnabled']) {
+    if (value[key] === undefined) continue;
+    if (typeof value[key] !== 'boolean') throw badRequest('VALIDATION_ERROR', `sandbox.${key} 必須是 true 或 false`);
+    out[key] = value[key];
+  }
+  if (value.sqlSetup !== undefined) {
+    if (typeof value.sqlSetup !== 'string') throw badRequest('VALIDATION_ERROR', 'sandbox.sqlSetup 必須是文字');
+    if (value.sqlSetup.length > SANDBOX_LIMITS.setupLength) throw badRequest('VALIDATION_ERROR', `範例資料庫的 SQL 不可超過 ${SANDBOX_LIMITS.setupLength / 1000}K 字`);
+    out.sqlSetup = value.sqlSetup;
+  }
+  return out;
+}
+
+/**
+ * Merges a sandbox patch into the stored settings. A new setup script (or turning SQL on) is
+ * run once in the sandbox: a script that fails is refused (400 SANDBOX_SETUP_FAILED), and the
+ * tables it creates become sqlSchema.
+ */
+async function mergeSandbox(current, patch) {
+  const base = current?.toObject ? current.toObject() : current || {};
+  const next = {
+    sqlEnabled: Boolean(base.sqlEnabled),
+    sqlSetup: base.sqlSetup || '',
+    sqlSchema: base.sqlSchema || [],
+    pythonEnabled: Boolean(base.pythonEnabled),
+    ...patch,
+  };
+  if (patch.sqlSetup !== undefined || (patch.sqlEnabled && !base.sqlEnabled)) {
+    next.sqlSchema = next.sqlSetup.trim() ? (await inspectSetup(next.sqlSetup)).tables : [];
+  }
+  return next;
 }
 
 async function resolveTeacher(teacherId) {
@@ -148,6 +195,7 @@ async function createCourse(user, body = {}) {
   } else {
     teacher = { _id: user._id, name: user.name, email: user.email };
   }
+  if (fields.sandbox) fields.sandbox = await mergeSandbox(null, fields.sandbox);
   const course = await Course.create({ ...fields, teacherId: teacher._id });
   return presentCourse(course, { teacher, videoCount: 0, studentCount: 0 });
 }
@@ -170,6 +218,7 @@ async function updateCourse(user, courseId, body = {}) {
     if (!isAdmin(user)) throw forbidden('COURSE_MANAGE_DENIED', '只有管理員可以更換授課教師');
     fields.teacherId = (await resolveTeacher(body.teacherId))._id;
   }
+  if (fields.sandbox) fields.sandbox = await mergeSandbox(course.sandbox, fields.sandbox);
   const wasPublished = course.status === COURSE_STATUSES.PUBLISHED;
   Object.assign(course, fields);
   await course.save();
@@ -226,6 +275,7 @@ async function deleteCourse(user, courseId) {
   ]);
   await clearLineScopeForCourse(course._id);
   const announcementsDeleted = await purgeCourseAnnouncements(course._id);
+  const teacherQuestionsDeleted = await purgeCourseTeacherQuestions(course._id);
   await Course.deleteOne({ _id: course._id });
   return {
     id: String(course._id),
@@ -239,6 +289,22 @@ async function deleteCourse(user, courseId) {
     shortScriptsDeleted: scripts.deletedCount,
     shortAssetsArchived: assets.modifiedCount,
     announcementsDeleted,
+    teacherQuestionsDeleted,
+  };
+}
+
+/** Duration used for coverage: the longest of the pipeline's and the player's numbers. */
+function effectiveDuration(video, state, reported = 0) {
+  return Math.max(Number(video.durationSec) || 0, Number(state?.durationSec) || 0, Number(reported) || 0);
+}
+
+/** What a student sees of one video's state: watched, how much was played, where to resume. */
+function presentWatchState(video, state, watchedIds) {
+  const duration = effectiveDuration(video, state);
+  return {
+    watched: watchedIds.has(String(video._id)),
+    watchedPercent: state ? watchedPercent(state.coveredSec || 0, duration) : 0,
+    resumeSec: state ? resumePoint(state.positionSec, duration) : null,
   };
 }
 
@@ -248,13 +314,15 @@ async function getCourseVideos(user, courseId) {
   const student = isStudent(user);
   const videos = sortVideos(await collectScopedVideos(course, { onlyCompleted: student }));
   let watched = new Set();
+  let states = new Map();
   if (student) {
     const enrollment = await findActiveEnrollment(user._id, course._id).lean();
     watched = new Set((enrollment?.watchedVideoIds || []).map(String));
+    states = new Map((enrollment?.videoStates || []).map((s) => [String(s.videoId), s]));
   }
   return videos.map((video) => ({
     ...presentVideo(video, { courseId: course._id, forStudent: student }),
-    ...(student ? { watched: watched.has(String(video._id)) } : {}),
+    ...(student ? presentWatchState(video, states.get(String(video._id)), watched) : {}),
   }));
 }
 
@@ -278,39 +346,70 @@ async function markVideoOpened(user, courseId, videoId) {
 }
 
 /**
- * Records watch time and, once the student reached 80 % of the video (or the player says it
- * ended), marks it watched. Course progress = watched completed videos / all completed videos.
+ * Applies one player report to the enrollment: merges the played stretches (capped by the
+ * wall-clock budget since the last report), stores the resume position, and marks the video
+ * watched once the played stretches cover 80 % of it. Two reports saving the same enrollment
+ * at once make Mongoose raise a VersionError; the loser re-reads and applies again.
+ */
+async function applyWatchReport({ user, course, video, videos, body }) {
+  const scope = new Set(videos.map((v) => String(v._id)));
+  for (let attempt = 1; ; attempt += 1) {
+    const enrollment = await findActiveEnrollment(user._id, course._id);
+    if (!enrollment) throw forbidden('COURSE_ACCESS_DENIED', '沒有此課程的存取權限');
+    const now = new Date();
+    let state = enrollment.videoStates.find((s) => sameId(s.videoId, video._id));
+    if (!state) {
+      enrollment.videoStates.push({ videoId: video._id });
+      state = enrollment.videoStates[enrollment.videoStates.length - 1];
+    }
+    const duration = effectiveDuration(video, state, body.durationSec);
+    const stored = state.watchedRanges.map((r) => ({ start: r.start, end: r.end }));
+    const { ranges } = addRanges(stored, normalizeRanges(body.ranges, duration), creditBudget(state.lastReportAt, now));
+    state.watchedRanges = ranges;
+    state.coveredSec = coveredSeconds(ranges);
+    state.durationSec = duration || null;
+    const position = Number(body.positionSec);
+    if (Number.isFinite(position) && position >= 0) state.positionSec = Math.round(duration > 0 ? Math.min(position, duration) : position);
+    state.lastReportAt = now;
+
+    const alreadyWatched = enrollment.watchedVideoIds.some((id) => sameId(id, video._id));
+    if (!alreadyWatched && duration > 0 && state.coveredSec >= duration * WATCHED_RATIO) enrollment.watchedVideoIds.push(video._id);
+    const watchedInScope = enrollment.watchedVideoIds.filter((id) => scope.has(String(id))).length;
+    enrollment.progress = scope.size ? Math.round((watchedInScope / scope.size) * 100) : 0;
+    try {
+      await enrollment.save();
+    } catch (error) {
+      if (error?.name === 'VersionError' && attempt < 3) continue;
+      throw error;
+    }
+    const watchedIds = new Set(enrollment.watchedVideoIds.map(String));
+    return { progress: enrollment.progress, ...presentWatchState(video, state, watchedIds) };
+  }
+}
+
+/**
+ * Records a player report. Body: { watchedSec, positionSec, durationSec, ranges: [[start, end]] }.
+ * watchedSec (wall-clock playing time) feeds the usage statistics; `ranges` decide "watched",
+ * so jumping to the end, or the old `completed: true`, no longer counts as having watched.
+ * Course progress = watched completed videos / all completed videos.
  */
 async function markVideoWatched(user, courseId, videoId, body = {}) {
   const course = await loadCourse(courseId);
   await assertCanAccessCourse(user, course);
   const { video, videos } = await loadScopedCompletedVideo(course, videoId);
-  if (!isStudent(user)) return { recorded: false, watched: false, progress: null };
+  if (!isStudent(user)) return { recorded: false, watched: false, progress: null, watchedPercent: null, resumeSec: null };
   const watchedSec = Math.max(0, Math.min(Number(body.watchedSec) || 0, 6 * 3600));
-  const positionSec = Math.max(0, Number(body.positionSec) || 0);
-  const duration = Number(video.durationSec) || Number(body.durationSec) || 0;
-  const reached = body.completed === true || (duration > 0 && positionSec >= duration * WATCHED_RATIO);
   if (watchedSec > 0) {
     await recordUsage({
       userId: user._id,
       courseId: course._id,
       event: USAGE_EVENTS.WATCH,
       durationSec: Math.round(watchedSec),
-      metadata: { videoId: String(video._id), positionSec: Math.round(positionSec) },
+      metadata: { videoId: String(video._id), positionSec: Math.round(Math.max(0, Number(body.positionSec) || 0)) },
     });
   }
-  const enrollment = await findActiveEnrollment(user._id, course._id);
-  if (!enrollment) throw forbidden('COURSE_ACCESS_DENIED', '沒有此課程的存取權限');
-  if (reached && !enrollment.watchedVideoIds.some((id) => sameId(id, video._id))) enrollment.watchedVideoIds.push(video._id);
-  const scope = new Set(videos.map((v) => String(v._id)));
-  const watchedInScope = enrollment.watchedVideoIds.filter((id) => scope.has(String(id))).length;
-  enrollment.progress = scope.size ? Math.round((watchedInScope / scope.size) * 100) : 0;
-  await enrollment.save();
-  return {
-    recorded: watchedSec > 0,
-    watched: enrollment.watchedVideoIds.some((id) => sameId(id, video._id)),
-    progress: enrollment.progress,
-  };
+  const state = await applyWatchReport({ user, course, video, videos, body });
+  return { recorded: watchedSec > 0, ...state };
 }
 
 /** Teacher/admin: lists videos they may mount into a course (their own courses' primary videos). */
@@ -339,8 +438,32 @@ async function listMountableVideos(user, courseId) {
   }));
 }
 
+/** The course's practice settings for its students: what to run code against. */
+async function getCourseSandbox(user, courseId) {
+  const course = await loadCourse(courseId);
+  if (course.deletedAt) throw notFound('COURSE_NOT_FOUND', '找不到課程');
+  await assertCanAccessCourse(user, course);
+  const sandbox = course.sandbox || {};
+  return {
+    sqlEnabled: Boolean(sandbox.sqlEnabled),
+    pythonEnabled: Boolean(sandbox.pythonEnabled),
+    sqlSetup: sandbox.sqlEnabled ? sandbox.sqlSetup || '' : '',
+    schema: sandbox.sqlEnabled ? sandbox.sqlSchema || [] : [],
+  };
+}
+
+/** Runs a candidate setup script for the teacher without saving it: { tables } or 400. */
+async function checkCourseSandbox(user, courseId, body = {}) {
+  const course = await loadCourse(courseId);
+  assertCanManageCourse(user, course);
+  if (typeof body.sqlSetup !== 'string') throw badRequest('VALIDATION_ERROR', '請提供範例資料庫的 SQL');
+  return inspectSetup(body.sqlSetup);
+}
+
 module.exports = {
   presentCourse,
+  getCourseSandbox,
+  checkCourseSandbox,
   listCourses,
   createCourse,
   getCourse,

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { api, apiUrl } from '../lib/api.js';
+import { createWatchTracker } from '../lib/watchTracker.js';
 import { Icon } from './Icons.jsx';
 
 const REPORT_EVERY_MS = 15000;
@@ -27,77 +28,68 @@ function loadYouTubeApi() {
 }
 
 /**
- * Tracks real playing time and reports it (watchedSec since the last report, current
- * position) so the backend can mark the video watched at 80 %.
+ * Reports what was actually played (see lib/watchTracker.js) every 15 s, when the tab is
+ * hidden and when the player goes away, so the backend can store the resume point and mark
+ * the video watched once 80 % of it was played. A report lost to a network or server error
+ * is carried by the next one.
  */
-function useWatchReporter(onReport) {
-  const state = useRef({ playingSince: null, accumulated: 0, position: 0, duration: 0, ended: false });
+function useWatchReporter(onReport, startPosition) {
+  const tracker = useRef(null);
+  if (!tracker.current) tracker.current = createWatchTracker({ startPosition: startPosition || 0 });
   const reportRef = useRef(onReport);
   reportRef.current = onReport;
 
   const flush = useCallback(() => {
-    const s = state.current;
-    const now = Date.now();
-    if (s.playingSince) {
-      s.accumulated += (now - s.playingSince) / 1000;
-      s.playingSince = now;
-    }
-    const watchedSec = Math.round(s.accumulated);
-    if (watchedSec <= 0 && !s.ended) return;
-    s.accumulated -= watchedSec;
-    const completed = s.ended;
-    s.ended = false;
-    reportRef.current?.({ watchedSec, positionSec: Math.round(s.position), durationSec: Math.round(s.duration) || undefined, completed });
+    const t = tracker.current;
+    const report = t.take();
+    if (!report || !reportRef.current) return;
+    Promise.resolve()
+      .then(() => reportRef.current(report))
+      .catch((error) => {
+        if (!error?.status || error.status >= 500) t.restore(report);
+      });
   }, []);
 
   useEffect(() => {
     const id = setInterval(flush, REPORT_EVERY_MS);
     const onHide = () => document.visibilityState === 'hidden' && flush();
     document.addEventListener('visibilitychange', onHide);
+    // Closing or reloading the tab (Safari only promises pagehide).
+    window.addEventListener('pagehide', flush);
     return () => {
       clearInterval(id);
       document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', flush);
       flush();
     };
   }, [flush]);
 
-  return {
-    playing(position, duration) {
-      const s = state.current;
-      s.position = position;
-      if (duration) s.duration = duration;
-      if (!s.playingSince) s.playingSince = Date.now();
-    },
-    paused(position) {
-      const s = state.current;
-      if (s.playingSince) s.accumulated += (Date.now() - s.playingSince) / 1000;
-      s.playingSince = null;
-      if (position !== undefined) s.position = position;
-    },
-    position(position, duration) {
-      state.current.position = position;
-      if (duration) state.current.duration = duration;
-    },
-    ended(duration) {
-      const s = state.current;
-      if (s.playingSince) s.accumulated += (Date.now() - s.playingSince) / 1000;
-      s.playingSince = null;
-      s.position = duration || s.position;
-      s.ended = true;
-      flush();
-    },
-  };
+  return useMemo(
+    () => ({
+      playing: (position, duration) => tracker.current.play(position, duration),
+      paused: (position) => tracker.current.pause(position),
+      position: (position, duration) => tracker.current.time(position, duration),
+      ended: (duration) => {
+        tracker.current.ended(duration);
+        flush();
+      },
+    }),
+    [flush],
+  );
 }
 
-function YouTubePlayer({ youtubeVideoId, reporter, apiRef, onTime }) {
+function YouTubePlayer({ youtubeVideoId, startAt, reporter, apiRef, onTime }) {
   const host = useRef(null);
   const player = useRef(null);
   const ready = useRef(false);
+  // Before the first play YouTube may report 0 s even when it will start at `startAt`.
+  const started = useRef(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let disposed = false;
     ready.current = false;
+    started.current = false;
     let poll = null;
     loadYouTubeApi()
       .then((YT) => {
@@ -106,7 +98,7 @@ function YouTubePlayer({ youtubeVideoId, reporter, apiRef, onTime }) {
         host.current.replaceChildren(mount);
         player.current = new YT.Player(mount, {
           videoId: youtubeVideoId,
-          playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+          playerVars: { rel: 0, modestbranding: 1, playsinline: 1, ...(startAt ? { start: Math.floor(startAt) } : {}) },
           events: {
             onReady: () => {
               ready.current = true;
@@ -115,9 +107,11 @@ function YouTubePlayer({ youtubeVideoId, reporter, apiRef, onTime }) {
               const p = event.target;
               const t = p.getCurrentTime?.() || 0;
               const d = p.getDuration?.() || 0;
-              if (event.data === YT.PlayerState.PLAYING) reporter.playing(t, d);
-              else if (event.data === YT.PlayerState.ENDED) reporter.ended(d);
-              else reporter.paused(t);
+              if (event.data === YT.PlayerState.PLAYING) {
+                started.current = true;
+                reporter.playing(t, d);
+              } else if (event.data === YT.PlayerState.ENDED) reporter.ended(d);
+              else if (started.current) reporter.paused(t);
             },
           },
         });
@@ -125,7 +119,7 @@ function YouTubePlayer({ youtubeVideoId, reporter, apiRef, onTime }) {
           const p = player.current;
           if (!ready.current || !p?.getCurrentTime) return;
           const t = p.getCurrentTime();
-          reporter.position(t, p.getDuration?.());
+          if (started.current) reporter.position(t, p.getDuration?.());
           onTime?.(t);
         }, 1000);
       })
@@ -166,11 +160,13 @@ function YouTubePlayer({ youtubeVideoId, reporter, apiRef, onTime }) {
   return <div className="player-frame" ref={host} />;
 }
 
-function FilePlayer({ videoId, externalUrl, reporter, apiRef, onTime }) {
+function FilePlayer({ videoId, externalUrl, startAt, reporter, apiRef, onTime }) {
   const element = useRef(null);
   const [src, setSrc] = useState(externalUrl || null);
   const [error, setError] = useState(null);
   const pendingSeek = useRef(null);
+  // Resume point, used once: a citation jump (pendingSeek) wins over it.
+  const resumeAt = useRef(startAt || null);
   const refreshing = useRef(false);
 
   const loadToken = useCallback(async () => {
@@ -215,7 +211,10 @@ function FilePlayer({ videoId, externalUrl, reporter, apiRef, onTime }) {
         if (pendingSeek.current !== null) {
           event.currentTarget.currentTime = pendingSeek.current;
           pendingSeek.current = null;
+        } else if (resumeAt.current) {
+          event.currentTarget.currentTime = resumeAt.current;
         }
+        resumeAt.current = null;
       }}
       onPlay={(event) => reporter.playing(event.currentTarget.currentTime, event.currentTarget.duration)}
       onPause={(event) => reporter.paused(event.currentTarget.currentTime)}
@@ -249,10 +248,12 @@ function FilePlayer({ videoId, externalUrl, reporter, apiRef, onTime }) {
 
 /**
  * Plays a course video from YouTube, the backend (token-protected stream) or an external URL.
- * ref.seekTo(seconds) jumps to a cited moment.
+ * ref.seekTo(seconds) jumps to a cited moment; startAt (seconds) is where it opens (resume).
+ * Mount it with key={video.id}: the start point and the watch tracker belong to one video.
  */
-export function VideoPlayer({ video, onReport, onTime, ref }) {
-  const reporter = useWatchReporter(onReport);
+export function VideoPlayer({ video, startAt = null, onReport, onTime, ref }) {
+  const [initialStart] = useState(startAt);
+  const reporter = useWatchReporter(onReport, initialStart);
   const apiRef = useRef(null);
   useImperativeHandle(ref, () => ({ seekTo: (sec) => apiRef.current?.seekTo(sec) ?? false }), []);
   const playback = video?.playback || { type: 'none' };
@@ -260,11 +261,11 @@ export function VideoPlayer({ video, onReport, onTime, ref }) {
   return (
     <div className="player">
       {playback.type === 'youtube' ? (
-        <YouTubePlayer key={video.id} youtubeVideoId={playback.youtubeVideoId} reporter={reporter} apiRef={apiRef} onTime={onTime} />
+        <YouTubePlayer key={video.id} youtubeVideoId={playback.youtubeVideoId} startAt={initialStart} reporter={reporter} apiRef={apiRef} onTime={onTime} />
       ) : playback.type === 'local' ? (
-        <FilePlayer key={video.id} videoId={video.id} reporter={reporter} apiRef={apiRef} onTime={onTime} />
+        <FilePlayer key={video.id} videoId={video.id} startAt={initialStart} reporter={reporter} apiRef={apiRef} onTime={onTime} />
       ) : playback.type === 'external' ? (
-        <FilePlayer key={video.id} videoId={video.id} externalUrl={playback.url} reporter={reporter} apiRef={apiRef} onTime={onTime} />
+        <FilePlayer key={video.id} videoId={video.id} externalUrl={playback.url} startAt={initialStart} reporter={reporter} apiRef={apiRef} onTime={onTime} />
       ) : (
         <div className="player-fallback">
           <Icon name="video" size={32} />

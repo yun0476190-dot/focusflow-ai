@@ -19,6 +19,7 @@ module.exports = {
   Clip: require('./clip.model'),
   Conversation: require('./conversation.model'),
   Message: require('./message.model'),
+  TeacherQuestion: require('./teacherQuestion.model'),
   ShortScript: require('./shortScript.model'),
   ShortAsset: require('./shortAsset.model'),
   Feedback: require('./feedback.model'),

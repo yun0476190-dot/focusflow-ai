@@ -4,9 +4,15 @@ import { useAsync, useDocumentTitle, usePublicConfig } from '../../lib/hooks.js'
 import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
-import { Badge, Button, Empty, ErrorBox, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Field, Modal, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
 import { VideoPlayer } from '../../components/VideoPlayer.jsx';
+import { Markdown } from '../../components/Markdown.jsx';
+import { CodeRunContext, useCodeRun } from '../../components/CodeRun.jsx';
+import { runCode } from '../../lib/sandbox.js';
 import { quotaText } from './StudentHome.jsx';
+import { CodePractice } from './CodePractice.jsx';
+import { AskTeacher } from './AskTeacher.jsx';
+import { CommonQuestions } from './CommonQuestions.jsx';
 
 function groupByWeek(videos) {
   const groups = new Map();
@@ -172,12 +178,100 @@ function RateAnswer({ conversationId, message, onRated }) {
   );
 }
 
-function MessageBubble({ message, conversationId, onJump, onRetry, retrying, onRated }) {
+const ANSWER_SOURCE_BADGES = {
+  general: { label: '一般知識', tone: 'warning', title: '課程影片沒有提到，這是 AI 依一般知識的說明' },
+  teacher: { label: '老師認證', tone: 'good', title: '老師寫的或確認過的回答' },
+};
+
+/** "問老師": forwards this answer's question to the teacher, with an optional note. */
+function AskTeacherDialog({ message, onClose, onSent }) {
+  const [note, setNote] = useState('');
+  const [anonymous, setAnonymous] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const created = await api.teacherQuestions.create({ messageId: message.id, note: note.trim(), anonymous });
+      toast('已轉給老師，老師回覆後會通知你', 'success');
+      onSent({ id: created.id, status: created.status, answer: '', answeredAt: null });
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      title="把這個問題轉給老師"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" type="submit" form="ask-teacher-form" loading={busy}>
+            轉給老師
+          </Button>
+        </>
+      }
+    >
+      <form id="ask-teacher-form" className="stack" onSubmit={submit}>
+        <p className="muted small">老師會看到你的問題和 AI 的回答，回覆後會出現在這則回答下方，並傳通知給你。</p>
+        <Field label="想補充的地方（選填）" hint="例如：哪裡還是不懂、在影片的哪個時間點">
+          {(id) => <textarea id={id} className="input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+        <label className="check">
+          <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+          <span>不讓老師看到我的名字</span>
+        </label>
+      </form>
+    </Modal>
+  );
+}
+
+function TeacherReply({ forwarded }) {
+  if (forwarded.status === 'answered') {
+    return (
+      <div className="teacher-reply">
+        <span className="teacher-reply-head">
+          <Icon name="user" size={13} /> 老師的回覆
+        </span>
+        <Markdown className="msg-text" text={forwarded.answer} />
+      </div>
+    );
+  }
+  return <div className="msg-note">{forwarded.status === 'closed' ? '老師已看過這個問題' : '已轉給老師，等待回覆'}</div>;
+}
+
+/** "老師回答過相似的問題": sending one gets the teacher's answer (an exact match, so free). */
+function RelatedFaqs({ faqs, onAsk, disabled }) {
+  if (!faqs?.length || !onAsk) return null;
+  return (
+    <div className="related-faqs">
+      <span className="muted small">老師回答過相似的問題（點一下看老師的回答，不扣次數）：</span>
+      {faqs.map((faq) => (
+        <button key={faq.id} type="button" className="chip" disabled={disabled} onClick={() => onAsk(faq.question)}>
+          <Icon name="check" size={12} />
+          {faq.question}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MessageBubble({ message, conversationId, onJump, onRetry, retrying, onRated, canAskTeacher, onForwarded, onAskRelated, busy }) {
+  const [asking, setAsking] = useState(false);
   const isUser = message.role === 'user';
   const pending = message.status === 'pending';
   const failed = message.status === 'failed';
   const noMatch = message.answerStatus === 'no_match';
   const ratable = !isUser && message.status === 'completed' && conversationId && !String(message.id).startsWith('tmp-');
+  const forwardable = ratable && canAskTeacher && !message.teacherQuestion;
+  const badge = !isUser && !pending ? ANSWER_SOURCE_BADGES[message.answerSource] : null;
+  // SQL the server ran when the answer was made is shown under its code block.
+  const runner = useCodeRun();
+  const messageRunner = useMemo(() => (runner && message.codeRuns?.length ? { ...runner, runs: message.codeRuns } : runner), [runner, message.codeRuns]);
   return (
     <li className={`msg ${isUser ? 'msg-user' : 'msg-ai'}${failed ? ' msg-failed' : ''}${noMatch ? ' msg-nomatch' : ''}`}>
       {!isUser ? (
@@ -192,10 +286,24 @@ function MessageBubble({ message, conversationId, onJump, onRetry, retrying, onR
             <i />
             <i />
           </span>
-        ) : (
+        ) : isUser ? (
           <div className="msg-text">{message.content}</div>
+        ) : (
+          <>
+            {badge ? (
+              <span className="msg-badge" title={badge.title}>
+                <Badge tone={badge.tone} label={badge.label} />
+              </span>
+            ) : null}
+            <CodeRunContext.Provider value={messageRunner}>
+              <Markdown className="msg-text" text={message.content} />
+            </CodeRunContext.Provider>
+          </>
         )}
         {message.standaloneQuestion && !isUser && !pending ? <div className="msg-note">理解為：「{message.standaloneQuestion}」</div> : null}
+        {message.searchCorrections?.length && !isUser && !pending ? (
+          <div className="msg-note">已自動更正錯字：{message.searchCorrections.map((c) => `「${c.from}」→「${c.to}」`).join('、')}</div>
+        ) : null}
         {message.sources?.length ? (
           <div className="citations">
             <span className="muted small">出處：</span>
@@ -212,14 +320,55 @@ function MessageBubble({ message, conversationId, onJump, onRetry, retrying, onR
             </Button>
           </div>
         ) : null}
-        {message.fromCache && !isUser ? <div className="msg-note">常見問題快取</div> : null}
-        {ratable ? <RateAnswer conversationId={conversationId} message={message} onRated={onRated} /> : null}
+        {message.fromCache && message.fromCache !== 'certified' && !isUser ? <div className="msg-note">常見問題快取</div> : null}
+        {!isUser && !pending ? <RelatedFaqs faqs={message.relatedFaqs} onAsk={onAskRelated} disabled={busy} /> : null}
+        {message.teacherQuestion ? <TeacherReply forwarded={message.teacherQuestion} /> : null}
+        {forwardable && noMatch ? (
+          <div className="ask-teacher-cta">
+            <span className="small">AI 答不出來的問題，可以直接問老師。</span>
+            <Button size="sm" variant="primary" icon="send" onClick={() => setAsking(true)}>
+              問老師
+            </Button>
+          </div>
+        ) : null}
+        {ratable ? (
+          <div className="msg-foot">
+            <RateAnswer conversationId={conversationId} message={message} onRated={onRated} />
+            {forwardable && !noMatch ? (
+              <button type="button" className="link-btn small" onClick={() => setAsking(true)}>
+                還是不懂？問老師
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {asking ? (
+          <AskTeacherDialog
+            message={message}
+            onClose={() => setAsking(false)}
+            onSent={(forwarded) => {
+              setAsking(false);
+              onForwarded(message.id, forwarded);
+            }}
+          />
+        ) : null}
       </div>
     </li>
   );
 }
 
-function AssistantPanel({ courseId, onJump, maxLength }) {
+// Starter questions the assistant can always answer: overview questions are answered from an
+// outline of every lecture (backend utils/overviewIntent.js), not from a similarity search.
+const LECTURE_PREFIX = /^\s*(第\s*[0-9０-９一二三四五六七八九十兩]+\s*(?:講|堂|課|集|章|單元|週|周))/;
+export function starterQuestions(video) {
+  const list = ['這門課的重點是什麼？'];
+  if (video?.title) {
+    const lecture = video.title.match(LECTURE_PREFIX);
+    list.push(lecture ? `${lecture[1]}的重點是什麼？` : `「${video.title}」在講什麼？`);
+  }
+  return list;
+}
+
+function AssistantPanel({ courseId, video, onJump, maxLength, canAskTeacher, prefill, onAskTeacher, onOpenFaq }) {
   const conversations = useAsync(() => api.courses.conversations(courseId), [courseId]);
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -230,6 +379,7 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
   const [error, setError] = useState(null);
   const [quota, setQuota] = useState(null);
   const listRef = useRef(null);
+  const composer = useRef(null);
   const freshConversation = useRef(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -237,6 +387,14 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
   useEffect(() => {
     api.qa.quota().then(setQuota).catch(() => {});
   }, []);
+
+  // A question handed over from another part of the page (程式練習): ready to send, not sent.
+  useEffect(() => {
+    if (!prefill?.nonce) return;
+    setDraft(prefill.text);
+    composer.current?.focus();
+    composer.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const list = conversations.data;
@@ -280,11 +438,12 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
     return created.id;
   };
 
-  const send = async (event) => {
-    event?.preventDefault();
-    const content = draft.trim();
+  // fromDraft: the composer's text (cleared while sending, restored on failure); otherwise a
+  // suggested question, which leaves the draft alone.
+  const ask = async (text, { fromDraft = false } = {}) => {
+    const content = text.trim();
     if (!content || sending) return;
-    if (content.length > maxLength) {
+    if ([...content].length > maxLength) {
       setError({ message: `問題不可超過 ${maxLength} 個字` });
       return;
     }
@@ -298,19 +457,23 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
         { id: `${tempId}-u`, role: 'user', content, status: 'completed' },
         { id: `${tempId}-a`, role: 'assistant', content: '', status: 'pending' },
       ]);
-      setDraft('');
+      if (fromDraft) setDraft('');
       const result = await api.conversations.send(conversationId, content);
       setMessages((list) => [...list.filter((m) => !m.id.startsWith(tempId)), result.userMessage, result.assistantMessage]);
       if (result.quota) setQuota(result.quota);
       conversations.setData((list) => (list || []).map((c) => (c.id === result.conversation.id ? result.conversation : c)));
     } catch (e) {
       setMessages((list) => list.filter((m) => !m.id.startsWith(tempId)));
-      setDraft(content);
+      if (fromDraft) setDraft(content);
       setError(e);
       if (e.code === 'DAILY_ASK_LIMIT_REACHED' && e.details) setQuota(e.details);
     } finally {
       setSending(false);
     }
+  };
+  const send = (event) => {
+    event?.preventDefault();
+    ask(draft, { fromDraft: true });
   };
 
   const retry = async (message) => {
@@ -363,7 +526,14 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
   };
 
   const remaining = quota && !quota.unlimited ? quota.remaining : null;
-  const tooLong = draft.trim().length > maxLength;
+  // Counted like the server does: by character, so an emoji is one, not two.
+  const draftLength = [...draft.trim()].length;
+  const tooLong = draftLength > maxLength;
+  // Out of AI questions: teacher answers stay free (常見問題, suggestions); other questions go
+  // to 問老師 (the draft, if any, goes along).
+  const limitError = error?.code === 'DAILY_ASK_LIMIT_REACHED' ? error : null;
+  const outOfQuestions = remaining === 0 || Boolean(limitError);
+  const teacherCta = canAskTeacher && Boolean(onAskTeacher);
 
   return (
     <section className="assistant" aria-label="AI 助教">
@@ -403,7 +573,7 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
               我會從課程影片中找出處並附上時間點。
             </p>
             <div className="suggestions">
-              {['這門課的重點是什麼？', '可以舉個例子嗎？'].map((s) => (
+              {starterQuestions(video).map((s) => (
                 <button key={s} type="button" className="chip" onClick={() => setDraft(s)}>
                   {s}
                 </button>
@@ -419,23 +589,48 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
               onJump={onJump}
               onRetry={retry}
               retrying={retryingId === message.id}
-              onRated={(updated) => setMessages((list) => list.map((m) => (m.id === updated.id ? updated : m)))}
+              onRated={(updated) => setMessages((list) => list.map((m) => (m.id === updated.id ? { ...updated, teacherQuestion: m.teacherQuestion } : m)))}
+              canAskTeacher={canAskTeacher}
+              onForwarded={(id, forwarded) => setMessages((list) => list.map((m) => (m.id === id ? { ...m, teacherQuestion: forwarded } : m)))}
+              onAskRelated={(question) => ask(question)}
+              busy={sending}
             />
           ))
         )}
       </ol>
-      {error ? (
+      {error && !limitError ? (
         <div className="assistant-error" role="alert">
           {error.message}
         </div>
       ) : null}
+      {outOfQuestions ? (
+        <div className="ask-teacher-cta assistant-quota-cta" role={limitError ? 'alert' : undefined}>
+          <span className="small grow">
+            {limitError ? '這題老師還沒回答過，今天的 AI 次數也用完了。' : '今天的 AI 提問次數已用完。'}
+            老師回答過的問題照樣可以問，不扣次數{teacherCta ? '；其他問題可以直接問老師' : ''}。
+          </span>
+          <div className="row">
+            {onOpenFaq ? (
+              <Button size="sm" icon="chat" onClick={onOpenFaq}>
+                常見問題
+              </Button>
+            ) : null}
+            {teacherCta ? (
+              <Button size="sm" variant="primary" icon="send" onClick={() => onAskTeacher(draft.trim())}>
+                問老師
+              </Button>
+            ) : null}
+          </div>
+          <RelatedFaqs faqs={limitError?.details?.relatedFaqs} onAsk={(question) => ask(question)} disabled={sending} />
+        </div>
+      ) : null}
       <form className="composer" onSubmit={send}>
         <textarea
+          ref={composer}
           className="input"
           rows={2}
           value={draft}
-          placeholder={remaining === 0 ? '今日提問次數已用完，明天再來吧' : '輸入問題（Enter 送出，Shift+Enter 換行）'}
-          disabled={remaining === 0}
+          placeholder={remaining === 0 ? 'AI 次數已用完，老師回答過的問題仍可以問' : '輸入問題（Enter 送出，Shift+Enter 換行）'}
           aria-label="輸入問題"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -447,9 +642,9 @@ function AssistantPanel({ courseId, onJump, maxLength }) {
         />
         <div className="composer-foot">
           <span className={`small ${tooLong ? 'text-critical' : 'muted'}`}>
-            {draft.trim().length}/{maxLength}
+            {draftLength}/{maxLength}
           </span>
-          <Button variant="primary" type="submit" icon="send" loading={sending} disabled={!draft.trim() || tooLong || remaining === 0}>
+          <Button variant="primary" type="submit" icon="send" loading={sending} disabled={!draft.trim() || tooLong}>
             送出
           </Button>
         </div>
@@ -463,29 +658,78 @@ export function CourseStudy({ courseId, user }) {
   const videos = useAsync(() => api.courses.videos(courseId), [courseId]);
   const config = usePublicConfig();
   const announcements = useAsync(() => api.courses.announcements(courseId), [courseId]);
+  const commonQuestions = useAsync(() => api.courses.commonQuestions(courseId), [courseId]);
   const videoParam = useQueryParam('video');
   const tabParam = useQueryParam('tab');
   const [currentTime, setCurrentTime] = useState(0);
-  const [tab, setTab] = useState(tabParam === 'announcements' ? 'announcements' : 'transcript');
-  // A notification for this same course (?tab=announcements) switches the open page too.
+  const [tab, setTab] = useState(['announcements', 'practice', 'ask', 'faq'].includes(tabParam) ? tabParam : 'transcript');
+  const [practiceSeed, setPracticeSeed] = useState(null);
+  const [assistantPrefill, setAssistantPrefill] = useState(null);
+  const [teacherPrefill, setTeacherPrefill] = useState(null);
+  const [askVersion, setAskVersion] = useState(0);
+  const tabsRef = useRef(null);
+  // A notification for this same course (?tab=announcements / ?tab=ask for a teacher's reply)
+  // switches the open page too, with fresh data.
   useEffect(() => {
     if (tabParam === 'announcements') {
       setTab('announcements');
       announcements.reload({ silent: true });
+    } else if (tabParam === 'ask') {
+      setTab('ask');
+      setAskVersion((n) => n + 1);
+    } else if (tabParam === 'faq') {
+      setTab('faq');
+      commonQuestions.reload({ silent: true });
     }
   }, [tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
+  // On narrow screens the tabs sit above the assistant: bring the tab into view.
+  const showTab = (value) => {
+    setTab(value);
+    setTimeout(() => tabsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0);
+  };
+  const openAskTeacher = (text) => {
+    setTeacherPrefill({ text, nonce: Date.now() });
+    showTab('ask');
+  };
   const player = useRef(null);
   const pendingSeek = useRef(null);
+  // Id of the video a citation is opening: that video starts at the citation, not the resume point.
+  const citationTarget = useRef(null);
+  const [resumedFrom, setResumedFrom] = useState(null);
   const toast = useToast();
   useDocumentTitle(course.data?.title);
 
   const list = useMemo(() => (videos.data || []).filter((v) => v.processing?.status === 'completed'), [videos.data]);
+  const sandbox = course.data?.sandbox || {};
+  const hasPractice = Boolean(sandbox.sqlEnabled || sandbox.pythonEnabled);
+  // Code blocks in AI answers can run here (SQL on the sample database, Python in the browser).
+  const codeRunner = useMemo(
+    () =>
+      hasPractice
+        ? {
+            canRun: (language) => (language === 'sql' && sandbox.sqlEnabled) || (language === 'python' && sandbox.pythonEnabled),
+            run: (language, code) => runCode(courseId, language, code),
+            openInPractice: (language, code) => {
+              setTab('practice');
+              setPracticeSeed({ language, code, nonce: Date.now() });
+            },
+          }
+        : null,
+    [hasPractice, sandbox.sqlEnabled, sandbox.pythonEnabled, courseId],
+  );
   const selected = list.find((v) => v.id === videoParam) || list[0] || null;
   const isStudent = user.role === 'student';
+  const faqCount = commonQuestions.data?.length || 0;
+  // Students see the tab once the teacher has answers; teachers always (to preview it).
+  const showFaq = !isStudent || faqCount > 0 || tab === 'faq';
 
   useEffect(() => {
     if (!selected) return;
-    setCurrentTime(0);
+    const fromCitation = citationTarget.current === selected.id;
+    citationTarget.current = null;
+    const resume = !fromCitation && selected.resumeSec ? selected.resumeSec : null;
+    setResumedFrom(resume);
+    setCurrentTime(resume || 0);
     if (isStudent) api.courses.videoOpened(courseId, selected.id).catch(() => {});
   }, [selected?.id, courseId, isStudent]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -507,19 +751,34 @@ export function CourseStudy({ courseId, user }) {
       else toast('出處影片不在此課程的可播放清單中', 'critical');
       return;
     }
-    if (target.id !== selected?.id) setQueryParam('video', target.id);
+    setResumedFrom(null);
+    if (target.id !== selected?.id) {
+      citationTarget.current = target.id;
+      setQueryParam('video', target.id);
+    }
     setTimeout(() => trySeek(Math.floor(source.startSec || 0)), 50);
   };
 
+  // The resume note is a heads-up when the video opens; it goes once playback moves on.
+  // (0 s is ignored: YouTube reports it before the first play even when starting later.)
+  useEffect(() => {
+    if (resumedFrom && currentTime > 0 && Math.abs(currentTime - resumedFrom) > 20) setResumedFrom(null);
+  }, [currentTime, resumedFrom]);
+
+  const startOver = () => {
+    setResumedFrom(null);
+    trySeek(0);
+  };
+
+  // Errors reach the player's reporter, which resends the report after network/server errors.
   const report = useCallback(
     (videoId) => async (payload) => {
       if (!isStudent) return;
-      try {
-        const result = await api.courses.videoProgress(courseId, videoId, payload);
-        if (result.watched) videos.setData((items) => items?.map((v) => (v.id === videoId ? { ...v, watched: true } : v)));
-      } catch {
-        /* progress is best effort */
-      }
+      const result = await api.courses.videoProgress(courseId, videoId, payload);
+      const changed = (v) => v.watched !== result.watched || v.watchedPercent !== result.watchedPercent || v.resumeSec !== result.resumeSec;
+      videos.setData((items) =>
+        items?.map((v) => (v.id === videoId && changed(v) ? { ...v, watched: result.watched, watchedPercent: result.watchedPercent, resumeSec: result.resumeSec } : v)),
+      );
     },
     [courseId, isStudent], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -539,7 +798,7 @@ export function CourseStudy({ courseId, user }) {
           <h1>{course.data.title}</h1>
         </div>
         {isStudent && list.length ? (
-          <span className="muted">
+          <span className="muted" title="實際播放的部分涵蓋影片 80% 才算看完，拖曳進度條跳過的部分不算">
             已看完 {watchedCount} / {list.length} 支影片
           </span>
         ) : null}
@@ -561,6 +820,11 @@ export function CourseStudy({ courseId, user }) {
                           {video.watched ? <Icon name="check" size={13} /> : <Icon name="play" size={11} />}
                         </span>
                         <span className="video-item-title">{video.title}</span>
+                        {!video.watched && video.watchedPercent > 0 ? (
+                          <span className="video-percent" title={`已實際播放 ${video.watchedPercent}%，達 80% 算看完`}>
+                            {video.watchedPercent}%
+                          </span>
+                        ) : null}
                         {video.durationSec ? <span className="muted small">{formatSeconds(video.durationSec)}</span> : null}
                       </button>
                     </li>
@@ -573,20 +837,41 @@ export function CourseStudy({ courseId, user }) {
         <section className="study-main">
           {selected ? (
             <>
-              <VideoPlayer key={selected.id} ref={player} video={selected} onReport={onReport} onTime={setCurrentTime} />
+              {/* startAt is read once, when the player mounts for this video (key): a video opened
+                  by a citation starts there instead of at the resume point. */}
+              <VideoPlayer
+                key={selected.id}
+                ref={player}
+                video={selected}
+                startAt={citationTarget.current === selected.id ? null : selected.resumeSec ?? null}
+                onReport={onReport}
+                onTime={setCurrentTime}
+              />
               <div className="study-video-title">
                 <h2>{selected.title}</h2>
                 {selected.mounted ? <span className="muted small">（引用自其他課程）</span> : null}
+                {resumedFrom ? (
+                  <span className="resume-note small">
+                    <Icon name="clock" size={13} />
+                    從上次看到的 {formatSeconds(resumedFrom)} 繼續
+                    <button type="button" className="link-btn" onClick={startOver}>
+                      從頭播放
+                    </button>
+                  </span>
+                ) : null}
               </div>
             </>
           ) : (
             <Empty icon="video" title="請選擇影片" />
           )}
-          <div className="tabs" role="tablist">
+          <div className="tabs" role="tablist" ref={tabsRef}>
             {[
               ['transcript', '逐字稿'],
               ['announcements', '課程公告', announcements.data?.length],
               ['about', '課程介紹'],
+              ...(hasPractice ? [['practice', '程式練習']] : []),
+              ...(showFaq ? [['faq', '常見問題', faqCount]] : []),
+              ...(isStudent ? [['ask', '問老師']] : []),
             ].map(([value, label, count]) => (
               <button key={value} type="button" role="tab" aria-selected={tab === value} className={`tab${tab === value ? ' tab-active' : ''}`} onClick={() => setTab(value)}>
                 {label}
@@ -602,11 +887,39 @@ export function CourseStudy({ courseId, user }) {
             )
           ) : tab === 'announcements' ? (
             <Announcements state={announcements} />
+          ) : tab === 'practice' && hasPractice ? (
+            <CodePractice
+              courseId={courseId}
+              sandbox={sandbox}
+              seed={practiceSeed}
+              maxQuestionLength={config?.maxQuestionLength || 500}
+              onAskAi={(text) => setAssistantPrefill({ text, nonce: Date.now() })}
+            />
+          ) : tab === 'faq' && showFaq ? (
+            <CommonQuestions
+              courseId={courseId}
+              state={commonQuestions}
+              onAskAi={(text) => setAssistantPrefill({ text, nonce: Date.now() })}
+              onAskTeacher={isStudent ? openAskTeacher : null}
+            />
+          ) : tab === 'ask' && isStudent ? (
+            <AskTeacher key={askVersion} courseId={courseId} video={selected} currentTime={currentTime} prefill={teacherPrefill} onJump={jumpTo} />
           ) : (
             <p className="pad prewrap">{course.data.description || '—'}</p>
           )}
         </section>
-        <AssistantPanel courseId={courseId} onJump={jumpTo} maxLength={config?.maxQuestionLength || 50} />
+        <CodeRunContext.Provider value={codeRunner}>
+          <AssistantPanel
+            courseId={courseId}
+            video={selected}
+            canAskTeacher={isStudent}
+            onJump={jumpTo}
+            maxLength={config?.maxQuestionLength || 500}
+            prefill={assistantPrefill}
+            onAskTeacher={openAskTeacher}
+            onOpenFaq={faqCount ? () => showTab('faq') : null}
+          />
+        </CodeRunContext.Provider>
       </div>
     </div>
   );

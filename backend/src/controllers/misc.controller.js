@@ -8,6 +8,7 @@ const statsService = require('../services/stats.service');
 const feedbackService = require('../services/feedback.service');
 const systemStatus = require('../services/systemStatus.service');
 const youtubeUpload = require('../services/youtubeUpload.service');
+const shortVoice = require('../services/shortVoice.service');
 
 module.exports = {
   /* notifications */
@@ -57,6 +58,7 @@ module.exports = {
       lineAddFriendUrl: env.line.addFriendUrl || null,
       shortScriptsEnabled: env.shortScript.automationEnabled,
       youtubeUploadEnabled: youtubeUpload.isYoutubeUploadConfigured(),
+      shortVoice: shortVoice.publicStatus(),
       maxQuestionLength: env.qa.maxQuestionLength,
       dailyAskLimit: env.qa.dailyLimit,
       maxVideoSizeMb: env.upload.maxVideoSizeMb,

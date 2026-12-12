@@ -11,6 +11,42 @@ module.exports = {
       key: 'db',
       title: '資料庫系統',
       description: '從關聯式模型、SQL、正規化到索引與交易，建立設計與使用資料庫的完整觀念。',
+      // Sample database for 程式練習 and the AI's SQL examples (the tables the lectures talk about).
+      sandbox: {
+        sqlEnabled: true,
+        sqlSetup: [
+          '-- 資料庫系統範例資料庫：系所、學生、課程、選課（第 1～3 講的例子）',
+          'CREATE TABLE 系所 (',
+          '  系所代碼 TEXT PRIMARY KEY,',
+          '  系所名稱 TEXT NOT NULL,',
+          '  系主任 TEXT',
+          ');',
+          'CREATE TABLE 學生 (',
+          '  學號 TEXT PRIMARY KEY,',
+          '  姓名 TEXT NOT NULL,',
+          '  系所代碼 TEXT REFERENCES 系所(系所代碼),',
+          '  入學年 INTEGER',
+          ');',
+          'CREATE TABLE 課程 (',
+          '  課號 TEXT PRIMARY KEY,',
+          '  課名 TEXT NOT NULL,',
+          '  學分 INTEGER NOT NULL',
+          ');',
+          'CREATE TABLE 選課 (',
+          '  學號 TEXT REFERENCES 學生(學號),',
+          '  課號 TEXT REFERENCES 課程(課號),',
+          '  成績 INTEGER,',
+          '  PRIMARY KEY (學號, 課號)',
+          ');',
+          "INSERT INTO 系所 VALUES ('CS', '資訊工程學系', '陳志明'), ('IM', '資訊管理學系', '林美惠'), ('EE', '電機工程學系', '黃建國');",
+          "INSERT INTO 學生 VALUES ('S001', '王小明', 'CS', 2023), ('S002', '李小華', 'IM', 2023), ('S003', '張大同', 'CS', 2024),",
+          "  ('S004', '陳怡君', 'EE', 2024), ('S005', '林志豪', 'IM', 2022), ('S006', '黃雅婷', 'CS', 2022), ('S007', '吳佳穎', 'EE', 2024);",
+          "INSERT INTO 課程 VALUES ('DB101', '資料庫系統', 3), ('PY101', 'Python 程式設計', 3), ('DS201', '資料結構', 3), ('NT301', '計算機網路', 2);",
+          "INSERT INTO 選課 VALUES ('S001', 'DB101', 88), ('S001', 'PY101', 92), ('S002', 'DB101', 75), ('S002', 'DS201', 81),",
+          "  ('S003', 'DB101', 64), ('S003', 'PY101', 58), ('S004', 'NT301', 90), ('S005', 'DB101', 95), ('S005', 'DS201', 70),",
+          "  ('S006', 'PY101', 85), ('S006', 'NT301', 77);",
+        ].join('\n'),
+      },
       status: 'published',
       videos: [
         {
@@ -64,6 +100,7 @@ module.exports = {
       key: 'py',
       title: 'Python 程式設計',
       description: '以實作帶你掌握 Python 的資料型態、流程控制與函式。',
+      sandbox: { pythonEnabled: true },
       status: 'published',
       videos: [
         {
@@ -89,5 +126,22 @@ module.exports = {
     { course: 'db', text: '索引是不是建越多越好' },
     { course: 'db', text: 'ACID 是什麼意思？' },
     { course: 'db', text: 'WHERE 跟 HAVING 差在哪？' },
+  ],
+  // Teacher-certified answers (老師認證): course logistics the lectures do not cover. Students
+  // get them for other wordings too (期末考會考什麼), free, and see them under 常見問題.
+  // Not 期中考 / 作業: the answer-quality eval checks that the AI declines those.
+  certifiedAnswers: [
+    {
+      course: 'db',
+      question: '期末考考哪些範圍？',
+      answer: '第 1–3 講都會考，重點是**外來鍵與參考完整性**、**正規化（到 3NF）**和**交易的 ACID**。\n\n可以帶一張 A4 手寫小抄。',
+      aliases: ['期末考會考到第幾講？'],
+    },
+    {
+      course: 'db',
+      question: '期末報告幾個人一組？',
+      answer: '2 到 3 人一組，第 10 週前把組員名單寄給助教；找不到組員的同學，助教會幫忙安排。',
+      aliases: ['期末報告可以一個人做嗎？'],
+    },
   ],
 };

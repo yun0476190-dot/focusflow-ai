@@ -18,7 +18,8 @@
     "db:import-students": "node src/scripts/importStudents.js",
     "report:pilot-usage": "node src/scripts/pilotUsageReport.js",
     "docs:openapi": "node src/scripts/buildOpenApi.js",
-    "fixtures:update": "node tests/fixtures/updateMockEmbeddingFixture.js"
+    "fixtures:update": "node tests/fixtures/updateMockEmbeddingFixture.js",
+    "eval": "node src/scripts/evalQa.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -31,6 +32,8 @@
     "morgan": "^1.10.0",
     "multer": "^2.0.0",
     "nodemailer": "^6.10.1",
+    "pinyin-pro": "^3.29.5",
+    "sql.js": "^1.17.0",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {

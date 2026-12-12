@@ -93,7 +93,7 @@ const env = {
     atlasVectorIndexName: str('QA_ATLAS_VECTOR_INDEX_NAME', ''),
     topK: int('QA_TOP_K', 15),
     numCandidates: int('QA_NUM_CANDIDATES', 150),
-    maxQuestionLength: int('QA_MAX_QUESTION_LENGTH', 50),
+    maxQuestionLength: int('QA_MAX_QUESTION_LENGTH', 500),
     dailyLimit: int('QA_DAILY_LIMIT', 5),
     monthlyTokenLimitGlobal: int('QA_MONTHLY_TOKEN_LIMIT_GLOBAL', 2_000_000),
     monthlyTokenLimitPerUser: int('QA_MONTHLY_TOKEN_LIMIT_PER_USER', 200_000),
@@ -103,7 +103,7 @@ const env = {
     maxConversationTurns: int('MAX_CONVERSATION_TURNS', 4),
     citationLimit: int('QA_CITATION_LIMIT', 3),
     hierarchicalRetrievalEnabled: bool('HIERARCHICAL_RETRIEVAL_ENABLED', false),
-    promptVersion: str('QA_PROMPT_VERSION', 'qa_prompt_v3'),
+    promptVersion: str('QA_PROMPT_VERSION', 'qa_prompt_v4'),
     // Segments scoring below this cosine are not treated as evidence (template answers and
     // the "no relevant segment" short-circuit). Model answers still decide via `used`.
     minRelevanceScore: float('QA_MIN_RELEVANCE_SCORE', 0.12),
@@ -188,6 +188,17 @@ const env = {
     maxGenerationAttempts: int('SHORT_SCRIPT_MAX_GENERATION_ATTEMPTS', 3),
     evidenceTopK: int('SHORT_SCRIPT_EVIDENCE_TOP_K', 6),
     topicSimilarityThreshold: float('SHORT_SCRIPT_TOPIC_SIMILARITY', 0.85),
+  },
+
+  // AI narration for shorts made from a script (text-to-speech, one clip per beat).
+  shortVoice: {
+    // auto = Gemini when GEMINI_API_KEY is set, otherwise off | gemini | mock (tones, dev/tests) | disabled
+    provider: str('SHORT_VOICE_PROVIDER', 'auto').toLowerCase(),
+    model: str('SHORT_VOICE_MODEL', 'gemini-3.8-flash-lite-tts'),
+    // Tried in order when the model above is overloaded, out of quota or retired.
+    fallbackModels: list('SHORT_VOICE_FALLBACK_MODELS', ['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']),
+    timeoutMs: int('SHORT_VOICE_TIMEOUT_MS', 60_000), // one clip, all models together
+    dailyLimit: int('SHORT_VOICE_DAILY_LIMIT', 120), // new clips per teacher per day; cached clips are free
   },
 };
 

@@ -20,6 +20,7 @@ tags:
   - name: Enrollments
   - name: Learning
   - name: QA
+  - name: Teacher questions
   - name: Announcements
   - name: Exports
   - name: Conversations
@@ -278,8 +279,29 @@ paths:
     post:
       tags:
         - Auth
-      summary: 登出（JWT 無狀態，前端丟棄 token）
+      summary: 登出此裝置（前端丟棄 token）
       operationId: postAuthLogout
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/logout-all:
+    post:
+      tags:
+        - Auth
+      summary: 登出所有裝置：提高 tokenVersion，先前發出的 token 全部失效（包含此裝置）
+      operationId: postAuthLogoutAll
       security:
         - bearerAuth: []
       responses:
@@ -348,7 +370,7 @@ paths:
     post:
       tags:
         - Auth
-      summary: 變更密碼
+      summary: 變更密碼：其他裝置的登入全部失效，回傳此裝置的新 token
       operationId: postAuthChangePassword
       security:
         - bearerAuth: []
@@ -875,7 +897,9 @@ paths:
     patch:
       tags:
         - Courses
-      summary: 更新課程（狀態 draft/published/archived）（限教師／管理員）
+      summary: >-
+        更新課程（狀態 draft/published/archived；aiGeneralAnswers：影片沒講的課程相關問題可用一般知識回答並標示；sandbox：程式練習，sqlSetup 是範例資料庫的 SQL，儲存前會實際執行，失敗回 400
+        SANDBOX_SETUP_FAILED）（限教師／管理員）
       operationId: patchCoursesByCourseId
       security:
         - bearerAuth: []
@@ -906,6 +930,11 @@ paths:
               type: object
             example:
               status: published
+              aiGeneralAnswers: true
+              sandbox:
+                sqlEnabled: true
+                pythonEnabled: false
+                sqlSetup: CREATE TABLE 學生 (學號 TEXT PRIMARY KEY, 姓名 TEXT);
     delete:
       tags:
         - Courses
@@ -932,6 +961,68 @@ paths:
           required: true
           schema:
             type: string
+  /courses/{courseId}/sandbox:
+    get:
+      tags:
+        - Courses
+      summary: 程式練習設定：範例資料庫的 SQL 與資料表（學生在瀏覽器執行 SQL / Python 用）
+      operationId: getCoursesByCourseIdSandbox
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/sandbox/check:
+    post:
+      tags:
+        - Courses
+      summary: 試跑範例資料庫的 SQL（不儲存）：回傳建立的資料表、欄位與筆數，或錯誤訊息（限教師／管理員）
+      operationId: postCoursesByCourseIdSandboxCheck
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              sqlSetup: CREATE TABLE 學生 (學號 TEXT PRIMARY KEY, 姓名 TEXT);
   /courses/{courseId}/videos:
     get:
       tags:
@@ -1171,7 +1262,7 @@ paths:
     post:
       tags:
         - Learning
-      summary: 回報觀看秒數與位置；達 80% 視為看完並更新進度
+      summary: 回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比
       operationId: postCoursesByCourseIdVideosByVideoIdProgress
       security:
         - bearerAuth: []
@@ -1206,9 +1297,12 @@ paths:
             schema:
               type: object
             example:
-              watchedSec: 30
-              positionSec: 300
-              completed: false
+              watchedSec: 15
+              positionSec: 315
+              durationSec: 1820
+              ranges:
+                - - 300
+                  - 315
   /courses/{courseId}/video-batches:
     post:
       tags:
@@ -1459,11 +1553,38 @@ paths:
           required: true
           schema:
             type: string
+  /courses/{courseId}/common-questions:
+    get:
+      tags:
+        - QA
+      summary: 常見問題（學生端）：課程的老師認證答案，最常被問的在前；?q= 依問題相似度與關鍵字搜尋。閱讀不扣 AI 提問次數
+      operationId: getCoursesByCourseIdCommonQuestions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
   /courses/{courseId}/faqs:
     get:
       tags:
         - QA
-      summary: FAQ 快取內容與命中數（限教師／管理員）
+      summary: FAQ 快取與老師認證答案（含其他問法、命中數）（限教師／管理員）
       operationId: getCoursesByCourseIdFaqs
       security:
         - bearerAuth: []
@@ -1486,10 +1607,47 @@ paths:
           required: true
           schema:
             type: string
+    post:
+      tags:
+        - QA
+      summary: 新增老師認證答案：之後同一題的不同問法（模糊比對，例如「期中考範圍是什麼」）由 AI 直接回覆這個答案，不扣學生的 AI 次數、不受快取清除影響。aliases：其他問法（陣列或一行一個，最多 10 個）（限教師／管理員）
+      operationId: postCoursesByCourseIdFaqs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              question: 期中考考哪些範圍？
+              answer: 第 1–4 講，含 JOIN 與正規化。
+              aliases:
+                - 期中考會考到第幾講？
     delete:
       tags:
         - QA
-      summary: 清除課程 FAQ 快取（限教師／管理員）
+      summary: 清除課程 FAQ 快取（老師認證答案保留）（限教師／管理員）
       operationId: deleteCoursesByCourseIdFaqs
       security:
         - bearerAuth: []
@@ -1513,10 +1671,54 @@ paths:
           schema:
             type: string
   /courses/{courseId}/faqs/{faqId}:
+    patch:
+      tags:
+        - QA
+      summary: >-
+        改寫 FAQ 答案並標為老師認證（可一併修改其他問法 aliases；同一個問法只能屬於一題，否則 409 FAQ_WORDING_TAKEN）。withdrawn: true 撤下（AI
+        助教不再用它回覆、學生的常見問題不再顯示，答案與其他問法保留；只限老師認證答案，否則 409 FAQ_NOT_CERTIFIED），false 恢復（限教師／管理員）
+      operationId: patchCoursesByCourseIdFaqsByFaqId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: faqId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              answer: 外來鍵用來維持參考完整性……
+              aliases:
+                - foreign key 有什麼用？
+              withdrawn: false
     delete:
       tags:
         - QA
-      summary: 刪除單筆 FAQ 快取（例如被學生評為沒幫助的回答）（限教師／管理員）
+      summary: 刪除單筆 FAQ（快取或老師認證答案）（限教師／管理員）
       operationId: deleteCoursesByCourseIdFaqsByFaqId
       security:
         - bearerAuth: []
@@ -1540,6 +1742,33 @@ paths:
           schema:
             type: string
         - name: faqId
+          in: path
+          required: true
+          schema:
+            type: string
+  /courses/{courseId}/teacher-questions:
+    get:
+      tags:
+        - Teacher questions
+      summary: 學生問老師的問題（直接提問與從 AI 回答轉來的；?status=open|answered|closed），含待回覆數；匿名提問不顯示學生姓名（限教師／管理員）
+      operationId: getCoursesByCourseIdTeacherQuestions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: courseId
           in: path
           required: true
           schema:
@@ -2310,7 +2539,7 @@ paths:
     post:
       tags:
         - QA
-      summary: AI 問答（UC-04）：檢索課程片段並附影片時間點
+      summary: AI 問答（UC-04）：檢索課程片段並附影片時間點。老師認證答案（同一題的不同問法也算）直接回覆、不扣每日次數；relatedFaqs 為老師回答過的相似問題；次數用完的 429 也附 relatedFaqs
       operationId: postQaAsk
       security:
         - bearerAuth: []
@@ -2569,6 +2798,125 @@ paths:
                 $ref: '#/components/schemas/Error'
       parameters:
         - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+  /teacher-questions:
+    post:
+      tags:
+        - Teacher questions
+      summary: >-
+        「問老師」：把一則 AI 回答的問題轉給授課教師（messageId 或 questionId，可附 note），或直接提問（courseId＋question ≤1000 字，可附正在看的 videoId 與秒數 atSec；不扣 AI
+        提問次數）。可對老師匿名；兩種合計每天 10 題（限學生）
+      operationId: postTeacherQuestions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              courseId: 665f0c0f2a8b4c3d2e1f0a9a
+              question: 第 2 講 3NF 的例子為什麼還要再拆表？
+              videoId: 665f0c0f2a8b4c3d2e1f0a9c
+              atSec: 192
+              anonymous: false
+  /teacher-questions/mine:
+    get:
+      tags:
+        - Teacher questions
+      summary: 我問老師的問題（直接提問與從 AI 回答轉來的）與老師的回覆（?courseId=）
+      operationId: getTeacherQuestionsMine
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /teacher-questions/{teacherQuestionId}/answer:
+    post:
+      tags:
+        - Teacher questions
+      summary: 回覆學生（通知學生；certify=true 時同時存成老師認證答案）（限教師／管理員）
+      operationId: postTeacherQuestionsByTeacherQuestionIdAnswer
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: teacherQuestionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              answer: 期中考範圍是第 1–4 講。
+              certify: true
+  /teacher-questions/{teacherQuestionId}/close:
+    post:
+      tags:
+        - Teacher questions
+      summary: 不需回覆（不通知學生）（限教師／管理員）
+      operationId: postTeacherQuestionsByTeacherQuestionIdClose
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: teacherQuestionId
           in: path
           required: true
           schema:
@@ -2845,6 +3193,46 @@ paths:
           required: true
           schema:
             type: string
+  /short-scripts/{scriptId}/voiceover:
+    post:
+      tags:
+        - Short scripts
+      summary: >-
+        一段旁白的 AI 配音（Gemini 語音，WAV base64；同樣的文字、聲音與語速會用快取，不另計次數）。voice：Kore/Charon/Sulafat/Puck；speed：slow/normal/fast。未設定 GEMINI_API_KEY 回
+        503 SHORT_VOICE_NOT_CONFIGURED，額度用完回 429（限教師／管理員）
+      operationId: postShortScriptsByScriptIdVoiceover
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: scriptId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              versionNo: 1
+              beatIndex: 0
+              voice: Kore
+              speed: normal
   /shorts/wall:
     get:
       tags:
@@ -2990,7 +3378,7 @@ paths:
     post:
       tags:
         - Shorts
-      summary: 發布至 YouTube（需已核准目前世代）（限教師／管理員）
+      summary: 發布到短影片牆（需已核准目前世代）。destination：youtube 會上傳 YouTube（設定 YouTube 上傳時的預設），site 只發布到站內、播放伺服器上的檔案（未設定 YouTube 時的預設）（限教師／管理員）
       operationId: postShortsByAssetIdPublish
       security:
         - bearerAuth: []
@@ -3021,6 +3409,7 @@ paths:
               type: object
             example:
               generationVersion: 2
+              destination: youtube
               privacyStatus: unlisted
   /shorts/{assetId}/archive:
     post:

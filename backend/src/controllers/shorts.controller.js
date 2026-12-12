@@ -4,6 +4,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess } = require('../utils/apiResponse');
 const scriptService = require('../services/shortScript.service');
 const assetService = require('../services/shortAsset.service');
+const voiceService = require('../services/shortVoice.service');
 
 module.exports = {
   /* scripts (SHORT_SCRIPT_AUTOMATION_ENABLED) */
@@ -30,6 +31,9 @@ module.exports = {
   }),
   restore: asyncHandler(async (req, res) => {
     sendSuccess(res, await scriptService.restoreScript(req.user, req.params.scriptId));
+  }),
+  voiceover: asyncHandler(async (req, res) => {
+    sendSuccess(res, await voiceService.synthesizeBeat(req.user, req.params.scriptId, req.body || {}));
   }),
 
   /* assets */

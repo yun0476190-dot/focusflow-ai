@@ -129,7 +129,7 @@ test('health and public config need no login', async () => {
   assert.equal(health.status, 200);
   assert.equal(health.body.data.status, 'ok');
   const config = await h.call('GET', '/api/config/public');
-  assert.equal(config.body.data.maxQuestionLength, 50);
+  assert.equal(config.body.data.maxQuestionLength, 500);
   assert.equal(config.body.data.lineBotBasicId, '@focusflow');
   const unknown = await h.call('GET', '/api/nope');
   assert.ok([401, 404].includes(unknown.status));

@@ -94,8 +94,86 @@ test('profile: email change needs the current password; password change works', 
   assert.ok(user);
 });
 
+test('changing the password signs out other devices; this device gets a new token', async () => {
+  const { token: phone, password, user } = await h.createUser('student');
+  const login = await h.call('POST', '/api/auth/login', { body: { email: user.email, password } });
+  const laptop = login.body.data.token;
+  assert.equal((await h.call('GET', '/api/auth/me', { token: phone })).status, 200);
+
+  const change = await h.call('POST', '/api/auth/change-password', { token: laptop, body: { currentPassword: password, newPassword: 'Another123!' } });
+  assert.equal(change.status, 200);
+  const fresh = change.body.data.token;
+  assert.ok(fresh && fresh !== laptop);
+  for (const old of [phone, laptop]) {
+    const me = await h.call('GET', '/api/auth/me', { token: old });
+    assert.equal(me.status, 401);
+    assert.equal(me.body.error.code, 'INVALID_TOKEN');
+  }
+  assert.equal((await h.call('GET', '/api/auth/me', { token: fresh })).status, 200);
+});
+
+test('"sign out everywhere" ends every session, including this one', async () => {
+  const { token, password, user } = await h.createUser('student');
+  const other = (await h.call('POST', '/api/auth/login', { body: { email: user.email, password } })).body.data.token;
+  const out = await h.call('POST', '/api/auth/logout-all', { token });
+  assert.equal(out.status, 200);
+  assert.equal((await h.call('GET', '/api/auth/me', { token })).status, 401);
+  assert.equal((await h.call('GET', '/api/auth/me', { token: other })).status, 401);
+  const again = await h.call('POST', '/api/auth/login', { body: { email: user.email, password } });
+  assert.equal((await h.call('GET', '/api/auth/me', { token: again.body.data.token })).status, 200);
+});
+
+test('tokens from before token versions existed keep working until revoked', async () => {
+  const jwt = require('jsonwebtoken');
+  const { user } = await h.createUser('student');
+  const legacy = jwt.sign({ sub: String(user._id), typ: 'access' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+  assert.equal((await h.call('GET', '/api/auth/me', { token: legacy })).status, 200);
+  await h.call('POST', '/api/auth/logout-all', { token: legacy });
+  assert.equal((await h.call('GET', '/api/auth/me', { token: legacy })).status, 401);
+});
+
+test('an admin password reset or deactivation ends the user\'s sessions; reactivation does not revive them', async () => {
+  const { token: adminToken } = await h.createUser('admin');
+  const { user, token } = await h.createUser('student');
+  const deactivate = await h.call('PATCH', `/api/admin/users/${user._id}`, { token: adminToken, body: { isActive: false } });
+  assert.equal(deactivate.status, 200);
+  await h.call('PATCH', `/api/admin/users/${user._id}`, { token: adminToken, body: { isActive: true } });
+  assert.equal((await h.call('GET', '/api/auth/me', { token })).status, 401);
+
+  const { user: other, token: otherToken } = await h.createUser('student');
+  await h.call('PATCH', `/api/admin/users/${other._id}`, { token: adminToken, body: { password: 'Reset12345!' } });
+  assert.equal((await h.call('GET', '/api/auth/me', { token: otherToken })).status, 401);
+  assert.equal((await h.call('GET', '/api/auth/me', { token: adminToken })).status, 200, "the admin's own session is untouched");
+});
+
+test('a media token from before "sign out everywhere" stops streaming', async () => {
+  const { issueMediaToken, verifyMediaToken } = require('../src/services/mediaToken.service');
+  const { user, token } = await h.createUser('student');
+  const media = issueMediaToken(user, { kind: 'video', resourceId: 'v1', urlPath: '/api/videos/v1/stream', mimeType: 'video/mp4' });
+  assert.equal((await verifyMediaToken(media.token, { kind: 'video', resourceId: 'v1' })).id, String(user._id));
+  await h.call('POST', '/api/auth/logout-all', { token });
+  await assert.rejects(verifyMediaToken(media.token, { kind: 'video', resourceId: 'v1' }), { code: 'INVALID_MEDIA_TOKEN' });
+});
+
+test('web pages carry a strict Content-Security-Policy; API responses keep their own', async () => {
+  const page = await h.call('GET', '/courses/abc');
+  const csp = page.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self' https:\/\/www\.youtube\.com/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.doesNotMatch(csp, /wasm-unsafe-eval|'unsafe-eval'/, 'pages never compile code');
+  // Code practice workers run WebAssembly under their own policy, without JavaScript eval.
+  const worker = await h.call('GET', '/sandbox/sql-worker.js');
+  const workerCsp = worker.headers.get('content-security-policy');
+  assert.match(workerCsp, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.doesNotMatch(workerCsp, /'unsafe-eval'|'unsafe-inline'/);
+  const api = await h.call('GET', '/api/health');
+  assert.equal(api.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'");
+});
+
 test('password reset by emailed code (console transport)', async () => {
-  const { user } = await h.createUser('student', { email: 'reset@test.local' });
+  const { user, token: before } = await h.createUser('student', { email: 'reset@test.local' });
   const unknown = await h.call('POST', '/api/auth/password-reset/request', { body: { email: 'nobody@test.local' } });
   assert.equal(unknown.status, 200);
   const req = await h.call('POST', '/api/auth/password-reset/request', { body: { email: user.email } });
@@ -108,6 +186,7 @@ test('password reset by emailed code (console transport)', async () => {
   assert.equal(ok.status, 200);
   const login = await h.call('POST', '/api/auth/login', { body: { email: user.email, password: 'Brandnew123!' } });
   assert.equal(login.status, 200);
+  assert.equal((await h.call('GET', '/api/auth/me', { token: before })).status, 401, 'sessions from before the reset end');
 });
 
 test('avatar upload checks the real image bytes', async () => {

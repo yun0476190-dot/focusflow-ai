@@ -2,7 +2,8 @@
 
 /**
  * Demo data: one admin, one teacher, two students, two published courses with transcribed
- * lectures (segments + embeddings under the current embedding contract) and a few past questions.
+ * lectures (segments + embeddings under the current embedding contract), a few past questions
+ * and two teacher-certified answers.
  *
  * In production the admin password comes from DEMO_ADMIN_PASSWORD (never the documented one),
  * and every embedding is computed before the first write, so a provider outage leaves the
@@ -16,6 +17,7 @@ const bcrypt = require('bcryptjs');
 const models = require('../models');
 const { env } = require('../config/env');
 const { embedDocument } = require('../services/embedding.service');
+const { inspectSetup } = require('../services/sqlSandbox.service');
 const content = require('./demoContent');
 
 const DEMO_ACCOUNTS = {
@@ -119,6 +121,21 @@ async function seedQuestions(users, coursesByKey) {
   return asked;
 }
 
+async function seedCertifiedAnswers(users, coursesByKey) {
+  const { certifyAnswer } = require('../services/faqCache.service');
+  let saved = 0;
+  for (const item of content.certifiedAnswers || []) {
+    try {
+      await certifyAnswer({ courseId: coursesByKey[item.course]._id, question: item.question, answer: item.answer, aliases: item.aliases, user: users.teacher });
+      saved += 1;
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn(`[seed] certified answer skipped (${error.code || error.message}): ${item.question}`);
+    }
+  }
+  return saved;
+}
+
 async function seedDemo({ reset = false } = {}) {
   if (reset) await resetDatabase();
   if (await models.User.exists({ email: DEMO_ACCOUNTS.admin.email })) return { skipped: true, reason: 'demo data already present' };
@@ -139,11 +156,15 @@ async function seedDemo({ reset = false } = {}) {
   let videoCount = 0;
   let segmentCount = 0;
   for (const spec of content.courses) {
+    const sandbox = spec.sandbox
+      ? { ...spec.sandbox, sqlSchema: spec.sandbox.sqlSetup ? (await inspectSetup(spec.sandbox.sqlSetup)).tables : [] }
+      : undefined;
     const course = await models.Course.create({
       title: spec.title,
       description: spec.description,
       teacherId: users.teacher._id,
       status: spec.status,
+      sandbox,
     });
     coursesByKey[spec.key] = course;
     for (const v of spec.videos) {
@@ -172,6 +193,7 @@ async function seedDemo({ reset = false } = {}) {
   await enroll(users.student2, coursesByKey.db);
 
   const questions = await seedQuestions(users, coursesByKey);
+  const certifiedAnswers = await seedCertifiedAnswers(users, coursesByKey);
 
   await models.Notification.create({
     recipientId: users.student._id,
@@ -189,6 +211,7 @@ async function seedDemo({ reset = false } = {}) {
     videos: videoCount,
     segments: segmentCount,
     questions,
+    certifiedAnswers,
   };
 }
 

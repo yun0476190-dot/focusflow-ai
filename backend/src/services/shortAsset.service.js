@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const ShortAsset = require('../models/shortAsset.model');
 const ShortScript = require('../models/shortScript.model');
@@ -48,6 +49,8 @@ function presentAsset(asset, { forStudent = false } = {}) {
     youtubeUrl: realYoutube ? asset.youtubeUrl : null,
     thumbnail: realYoutube ? asset.thumbnail : null,
     publishedAt: asset.publishedAt,
+    // Where the wall plays it: YouTube, or this server's copy ('site', also mock YouTube uploads).
+    publishedTo: asset.publishedAt ? (realYoutube ? 'youtube' : 'site') : null,
     playback: realYoutube ? { type: 'youtube', youtubeVideoId: realYoutube } : asset.filePath ? { type: 'local' } : { type: 'none' },
     courseTitle: asset.courseSnapshot?.title || null,
   };
@@ -260,9 +263,17 @@ function buildYoutubeDescription(asset, courseTitle) {
   return [asset.description, '', `課程：${courseTitle}`, AI_DISCLOSURE_LINE, '#Shorts'].filter((line) => line !== undefined).join('\n').trim();
 }
 
-/** Publishes the approved generation to YouTube (unlisted by default) for the shorts wall. */
+const PUBLISH_DESTINATIONS = ['site', 'youtube'];
+
+/**
+ * Puts the approved generation on the shorts wall. destination 'youtube' (the default when
+ * YouTube upload is set up) uploads it, unlisted by default, and the wall embeds YouTube;
+ * 'site' (the default otherwise) keeps it on this server and the wall streams the file.
+ */
 async function publishAsset(user, assetId, body = {}) {
   const asset = await loadManageableAsset(user, assetId);
+  const destination = body.destination ?? (youtubeUpload.isYoutubeUploadConfigured() ? 'youtube' : 'site');
+  if (!PUBLISH_DESTINATIONS.includes(destination)) throw badRequest('VALIDATION_ERROR', 'destination 只能是 site 或 youtube');
   if (asset.status === A.PUBLISHED) throw conflict('SHORT_ASSET_ALREADY_PUBLISHED', '短影片已發布');
   if (asset.status === A.ARCHIVED) throw conflict('SHORT_ASSET_LOCKED', '已封存的短影片不能發布');
   if (body.generationVersion !== undefined && Number(body.generationVersion) !== asset.generationVersion) {
@@ -274,7 +285,8 @@ async function publishAsset(user, assetId, body = {}) {
   if (!asset.disclosure?.aiDisclosureConfirmed || !asset.disclosure?.consentConfirmed) {
     throw badRequest('SHORT_ASSET_DISCLOSURE_REQUIRED', '請確認 AI 生成揭露與肖像/聲音使用同意');
   }
-  if (!youtubeUpload.isYoutubeUploadConfigured()) throw new AppError(503, 'YOUTUBE_UPLOAD_NOT_CONFIGURED', 'YouTube 上傳尚未設定');
+  if (destination === 'site') return publishOnSite(asset);
+  if (!youtubeUpload.isYoutubeUploadConfigured()) throw new AppError(503, 'YOUTUBE_UPLOAD_NOT_CONFIGURED', 'YouTube 上傳尚未設定，請改為只發布到站內短影片牆');
   const claimed = await ShortAsset.findOneAndUpdate(
     { _id: asset._id, status: A.READY, 'youtubeUpload.status': { $ne: YOUTUBE_UPLOAD_STATUSES.UPLOADING } },
     { $set: { 'youtubeUpload.status': YOUTUBE_UPLOAD_STATUSES.UPLOADING, 'youtubeUpload.lastAttemptAt': new Date() }, $inc: { 'youtubeUpload.attemptCount': 1 } },
@@ -321,6 +333,21 @@ async function publishAsset(user, assetId, body = {}) {
     if (error instanceof AppError) throw error;
     throw new AppError(502, 'YOUTUBE_UPLOAD_FAILED', `YouTube 上傳失敗：${error.message}`);
   }
+}
+
+/** Site-only publishing: no upload, so the file must still be on this server for the wall. */
+async function publishOnSite(asset) {
+  const fileExists = asset.filePath ? await fs.promises.access(asset.filePath).then(() => true, () => false) : false;
+  if (!fileExists) {
+    throw conflict('SHORT_ASSET_FILE_MISSING', '伺服器上找不到這支影片的檔案（主機重新啟動可能清掉了上傳的檔案），請更換檔案並重新審核後再發布');
+  }
+  const published = await ShortAsset.findOneAndUpdate(
+    { _id: asset._id, status: A.READY, generationVersion: asset.generationVersion, 'youtubeUpload.status': { $ne: YOUTUBE_UPLOAD_STATUSES.UPLOADING } },
+    { $set: { status: A.PUBLISHED, publishedAt: new Date(), youtubeAvailability: YOUTUBE_AVAILABILITY.PLAYABLE } },
+    { new: true },
+  );
+  if (!published) throw conflict('SHORT_ASSET_PUBLISH_IN_PROGRESS', '短影片狀態已變更，請重新整理後再試');
+  return presentAsset(published);
 }
 
 async function archiveAsset(user, assetId, body = {}) {

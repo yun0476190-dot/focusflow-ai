@@ -32,8 +32,29 @@ function hashPassword(password) {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
+/**
+ * Access tokens carry the user's tokenVersion as `ver`; auth.middleware rejects a token whose
+ * version is behind the user's. Tokens issued before versions existed have no `ver` and
+ * count as version 0.
+ */
 function signAccessToken(user) {
-  return jwt.sign({ sub: String(user._id), typ: 'access' }, resolveJwtSecret(), { expiresIn: env.jwtExpiresIn });
+  return jwt.sign({ sub: String(user._id), typ: 'access', ver: user.tokenVersion || 0 }, resolveJwtSecret(), { expiresIn: env.jwtExpiresIn });
+}
+
+function tokenVersionMatches(payload, user) {
+  return (Number(payload?.ver) || 0) === (user?.tokenVersion || 0);
+}
+
+/** Invalidates every token issued so far (on a user document that the caller saves). */
+function revokeTokens(user) {
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+}
+
+/** "Sign out everywhere": every device, this one included, has to sign in again. */
+async function logoutEverywhere(userId) {
+  const updated = await User.findByIdAndUpdate(userId, { $inc: { tokenVersion: 1 } }, { new: true });
+  if (!updated) throw notFound('NOT_FOUND', '找不到使用者');
+  return { loggedOut: true };
 }
 
 /** FR-01: public self-registration is students only. */
@@ -133,6 +154,10 @@ async function updateProfile(userId, { name, email, currentPassword }) {
   return toPublicUser(user);
 }
 
+/**
+ * A new password signs out every other device (someone who knew the old password may be
+ * signed in there). This device gets a fresh token back and stays signed in.
+ */
 async function changePassword(userId, { currentPassword, newPassword }) {
   const user = await User.findById(userId);
   if (!user) throw notFound('NOT_FOUND', '找不到使用者');
@@ -142,7 +167,9 @@ async function changePassword(userId, { currentPassword, newPassword }) {
     throw badRequest('VALIDATION_ERROR', '新密碼不可與目前密碼相同', { field: 'newPassword' });
   }
   user.passwordHash = await hashPassword(newPassword);
+  revokeTokens(user);
   await user.save();
+  return { token: signAccessToken(user) };
 }
 
 /** Admin-only account creation (teacher/admin accounts are not self-registered). */
@@ -169,12 +196,15 @@ module.exports = {
   getMe,
   updateProfile,
   changePassword,
+  logoutEverywhere,
   createUserByAdmin,
   hashPassword,
   normalizeEmail,
   assertValidEmail,
   assertValidPassword,
   signAccessToken,
+  tokenVersionMatches,
+  revokeTokens,
   EMAIL_PATTERN,
   AppError,
 };

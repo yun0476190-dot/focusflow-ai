@@ -46,6 +46,18 @@ test('answers with citations that point into the course video', async () => {
   assert.ok(await h.models.UsageLog.exists({ _id: q.sourceUsageLogId, event: 'ask' }));
 });
 
+test('a long question with pasted SQL is accepted', async () => {
+  const { student, course } = await setup();
+  const sql = 'SELECT o.id, c.name FROM orders o JOIN customers c ON o.customer_id = c.id WHERE c.id NOT IN (SELECT id FROM vip);';
+  const question = `我寫了下面的查詢，想確認外來鍵 customer_id 會不會檢查參考的值真的存在：\n${sql}\n${'這樣寫對嗎？'.repeat(30)}`;
+  assert.ok([...question].length > 200 && [...question].length <= 500);
+  const res = await ask(student.token, course._id, `  ${question}   \n\n\n\n`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.status, 'answered');
+  const stored = await h.models.Question.findById(res.body.data.questionId).lean();
+  assert.equal(stored.question, question, 'line breaks of pasted code are kept; outer blank space is trimmed');
+});
+
 test('off-topic questions get the fixed no-answer reply', async () => {
   const { student, course } = await setup();
   const res = await ask(student.token, course._id, '明天會下雨嗎');
@@ -57,8 +69,12 @@ test('off-topic questions get the fixed no-answer reply', async () => {
 test('validation: empty, too long, broken encoding', async () => {
   const { student, course } = await setup();
   assert.equal((await ask(student.token, course._id, '   ')).body.error.code, 'VALIDATION_ERROR');
-  const long = await ask(student.token, course._id, '問'.repeat(51));
+  assert.equal(h.env.qa.maxQuestionLength, 500);
+  const long = await ask(student.token, course._id, '問'.repeat(501));
   assert.equal(long.body.error.code, 'QUESTION_TOO_LONG');
+  assert.equal(long.body.error.details.maxLength, 500);
+  // Emoji are one character each, as the student counts them.
+  assert.equal((await ask(student.token, course._id, '🙂'.repeat(501))).body.error.code, 'QUESTION_TOO_LONG');
   const broken = await ask(student.token, course._id, 'å¤–ä¾†éµ�');
   assert.equal(broken.body.error.code, 'QUESTION_ENCODING_INVALID');
   assert.equal(await h.models.Question.countDocuments(), 0, 'rejected input is not recorded');

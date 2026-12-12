@@ -8,6 +8,10 @@ const { env } = require('../config/env');
 const { AppError } = require('../utils/appError');
 
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv']);
+/** Shorts may also be WebM: what Firefox records when a teacher makes one in the studio. */
+const SHORT_VIDEO_EXTENSIONS = new Set([...VIDEO_EXTENSIONS, '.webm']);
+
+const formatList = (extensions) => [...extensions].map((ext) => ext.slice(1).toUpperCase()).join('、');
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -46,23 +50,27 @@ function diskStorage(subdir) {
 const SUBTITLE_EXTENSIONS = new Set(['.srt', '.vtt']);
 const MAX_SUBTITLE_MB = 5;
 
-function videoFileFilter(req, file, cb) {
-  const ext = path.extname(decodeOriginalName(file.originalname)).toLowerCase();
-  if (file.fieldname === 'subtitle') {
-    if (!SUBTITLE_EXTENSIONS.has(ext)) return cb(new AppError(400, 'INVALID_SUBTITLE_FILE', '字幕只接受 SRT 或 VTT 檔'));
+function videoFileFilterFor(extensions) {
+  return function videoFileFilter(req, file, cb) {
+    const ext = path.extname(decodeOriginalName(file.originalname)).toLowerCase();
+    if (file.fieldname === 'subtitle') {
+      if (!SUBTITLE_EXTENSIONS.has(ext)) return cb(new AppError(400, 'INVALID_SUBTITLE_FILE', '字幕只接受 SRT 或 VTT 檔'));
+      return cb(null, true);
+    }
+    if (!String(file.mimetype || '').startsWith('video/') || !extensions.has(ext)) {
+      return cb(new AppError(400, 'INVALID_FILE_TYPE', `只接受 ${formatList(extensions)} 影片檔`));
+    }
     return cb(null, true);
-  }
-  if (!String(file.mimetype || '').startsWith('video/') || !VIDEO_EXTENSIONS.has(ext)) {
-    return cb(new AppError(400, 'INVALID_FILE_TYPE', '只接受 MP4、MOV、MKV 影片檔'));
-  }
-  return cb(null, true);
+  };
 }
 
-function createVideoUpload(subdir = 'videos') {
+const videoFileFilter = videoFileFilterFor(VIDEO_EXTENSIONS);
+
+function createVideoUpload(subdir = 'videos', extensions = VIDEO_EXTENSIONS) {
   return multer({
     storage: diskStorage(subdir),
     limits: { fileSize: env.upload.maxVideoSizeMb * 1024 * 1024, files: env.upload.maxBatchFiles },
-    fileFilter: videoFileFilter,
+    fileFilter: videoFileFilterFor(extensions),
   });
 }
 
@@ -100,7 +108,7 @@ function handleUpload(multerMiddleware) {
 }
 
 const videoUpload = createVideoUpload('videos');
-const shortAssetUpload = createVideoUpload('shorts');
+const shortAssetUpload = createVideoUpload('shorts', SHORT_VIDEO_EXTENSIONS);
 
 /** A subtitle next to a linked video: multipart requests only, JSON bodies pass through. */
 const subtitleUpload = multer({
@@ -134,4 +142,5 @@ module.exports = {
   cleanupUploadedFiles,
   decodeOriginalName,
   VIDEO_EXTENSIONS,
+  SHORT_VIDEO_EXTENSIONS,
 };

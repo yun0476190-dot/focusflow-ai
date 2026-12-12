@@ -13,6 +13,7 @@ import {
 } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
 import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
+import { ShortMaker } from './ShortMaker.jsx';
 
 /* ------------------------------------------------------------------ topics */
 
@@ -118,8 +119,9 @@ function Beats({ payload, evidenceByCode }) {
   );
 }
 
-function ScriptDetail({ scriptId, onChanged }) {
+function ScriptDetail({ scriptId, onChanged, courseId, courseTitle, onMade }) {
   const script = useAsync(() => api.scripts.get(scriptId), [scriptId]);
+  const [making, setMaking] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [feedbackType, setFeedbackType] = useState('narrative');
   const [busy, setBusy] = useState(null);
@@ -182,7 +184,29 @@ function ScriptDetail({ scriptId, onChanged }) {
         </div>
       </div>
       {s.status === 'dismissed' && s.dismissReason ? <Alert tone="warning">捨棄原因：{s.dismissReason}</Alert> : null}
-      {s.status === 'approved' ? <Alert tone="info">腳本已核准，可到「短影片成品」上傳依此腳本製作的影片。</Alert> : null}
+      {s.status === 'approved' && latest ? (
+        <Alert tone="info">
+          <div className="row spread wrap">
+            <span>腳本已核准，下一步是做成影片：直接用這份腳本產生直式影片（可以邊播邊配音），或自己拍攝剪輯後到「短影片成品」上傳。</span>
+            <Button variant="primary" icon="film" onClick={() => setMaking(true)}>
+              用腳本製作影片
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
+      {making ? (
+        <ShortMaker
+          script={s}
+          version={latest}
+          courseId={courseId}
+          courseTitle={courseTitle}
+          onClose={() => setMaking(false)}
+          onDone={(asset) => {
+            setMaking(false);
+            onMade(asset);
+          }}
+        />
+      ) : null}
       {latest?.rejectedAsAsset ? <Alert tone="warning">依此版本製作的短影片曾因「內容錯誤」被退回，建議產生新版本。</Alert> : null}
 
       <div className="grid-2 gap-lg align-start">
@@ -271,7 +295,7 @@ function ScriptDetail({ scriptId, onChanged }) {
   );
 }
 
-function ScriptsTab({ courseId, selectedId, onSelect }) {
+function ScriptsTab({ courseId, courseTitle, selectedId, onSelect, onMade }) {
   const [status, setStatus] = useState('');
   const scripts = useAsync(() => api.courses.scripts(courseId, { status: status || undefined }), [courseId, status]);
   if (selectedId) {
@@ -280,7 +304,7 @@ function ScriptsTab({ courseId, selectedId, onSelect }) {
         <button type="button" className="back-link link-btn" onClick={() => onSelect(null)}>
           ← 腳本列表
         </button>
-        <ScriptDetail scriptId={selectedId} onChanged={() => scripts.reload({ silent: true })} />
+        <ScriptDetail scriptId={selectedId} courseId={courseId} courseTitle={courseTitle} onMade={onMade} onChanged={() => scripts.reload({ silent: true })} />
       </>
     );
   }
@@ -344,6 +368,52 @@ function AssetPreview({ asset }) {
   if (error) return <div className="short-frame short-error">{error}</div>;
   if (!src) return <div className="short-frame short-error">{asset.playback?.type === 'none' ? '沒有可播放的檔案' : <span className="spinner" />}</div>;
   return <video className="short-frame" src={src} controls playsInline />;
+}
+
+/** Same formats as the server accepts (upload.middleware SHORT_VIDEO_EXTENSIONS). */
+const SHORT_FILE_TYPES = 'video/mp4,video/quicktime,video/x-matroska,video/webm,.mp4,.mov,.mkv,.webm';
+
+/**
+ * The approved script a short was made from, to check the video against while reviewing; a
+ * short made from a script can also be made again from it (as a new file version).
+ */
+function SourceScript({ asset, courseId, courseTitle, locked, onChanged }) {
+  const script = useAsync(() => api.scripts.get(asset.sourceScriptId), [asset.sourceScriptId]);
+  const [making, setMaking] = useState(false);
+  if (script.loading) return null;
+  if (script.error) return <p className="muted small">來源腳本無法讀取：{script.error.message}</p>;
+  const s = script.data;
+  const version = s.versions.find((v) => v.versionNo === asset.sourceVersionNo) || s.versions[s.versions.length - 1];
+  if (!version) return null;
+  return (
+    <div className="source-script">
+      <details>
+        <summary className="small">
+          來源腳本：{version.payload?.title || s.topic}（第 {version.versionNo} 版）・審核時對照影片內容
+        </summary>
+        <Beats payload={version.payload} evidenceByCode={new Map(s.evidence.map((e) => [e.code, e]))} />
+      </details>
+      {!locked ? (
+        <Button size="sm" icon="film" onClick={() => setMaking(true)}>
+          用腳本重新製作
+        </Button>
+      ) : null}
+      {making ? (
+        <ShortMaker
+          script={s}
+          version={version}
+          courseId={courseId}
+          courseTitle={courseTitle}
+          replaceAsset={asset}
+          onClose={() => setMaking(false)}
+          onDone={() => {
+            setMaking(false);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 const CHECKLIST = ['內容與腳本、證據一致，沒有錯誤觀念', '聲音清楚、音量正常', '畫面與字卡清晰、沒有錯字', '片頭或說明已揭露使用 AI 生成', '影片中人物的肖像／聲音已取得同意'];
@@ -452,8 +522,10 @@ function AssetReview({ asset, onDone }) {
   );
 }
 
-function AssetDetail({ asset, onChanged, youtubeEnabled }) {
+function AssetDetail({ asset, onChanged, youtubeEnabled, scriptsEnabled, courseId, courseTitle }) {
   const [privacy, setPrivacy] = useState('unlisted');
+  const [destination, setDestination] = useState('youtube');
+  const toYoutube = youtubeEnabled && destination === 'youtube';
   const [busy, setBusy] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -484,6 +556,7 @@ function AssetDetail({ asset, onChanged, youtubeEnabled }) {
               YouTube <Icon name="external" size={12} />
             </a>
           ) : null}
+          {asset.status === 'published' && asset.publishedTo === 'site' ? <span className="small muted">已發布到站內短影片牆</span> : null}
         </div>
         {asset.reviewStatus === 'rejected' && asset.reviewReasons?.length ? (
           <Alert tone="warning">
@@ -493,17 +566,38 @@ function AssetDetail({ asset, onChanged, youtubeEnabled }) {
           </Alert>
         ) : null}
         {asset.status === 'archived' ? <Alert tone="info">已封存：{asset.archiveReason}</Alert> : null}
+        {scriptsEnabled && asset.sourceScriptId ? <SourceScript asset={asset} courseId={courseId} courseTitle={courseTitle} locked={locked} onChanged={onChanged} /> : null}
         {asset.reviewStatus === 'pending' && !locked ? <AssetReview key={asset.generationVersion} asset={asset} onDone={onChanged} /> : null}
         {asset.reviewStatus === 'approved' && asset.status === 'ready' ? (
           <div className="stack">
-            {!youtubeEnabled ? <Alert tone="warning">YouTube 上傳尚未設定，無法發布。</Alert> : null}
-            <div className="row">
-              <select className="input" value={privacy} onChange={(e) => setPrivacy(e.target.value)} aria-label="YouTube 隱私設定">
-                <option value="unlisted">不公開（僅限連結）</option>
-                <option value="public">公開</option>
+            {youtubeEnabled ? (
+              <select className="input" value={destination} onChange={(e) => setDestination(e.target.value)} aria-label="發布到哪裡">
+                <option value="youtube">短影片牆＋上傳 YouTube</option>
+                <option value="site">只發布到站內短影片牆</option>
               </select>
-              <Button variant="primary" icon="upload" loading={busy === 'publish'} disabled={!youtubeEnabled} onClick={() => run('publish', () => api.shorts.publish(asset.id, { generationVersion: asset.generationVersion, privacyStatus: privacy }), '已發布到短影片牆')}>
-                發布
+            ) : (
+              <Alert tone="info">沒有設定 YouTube 上傳，所以會發布到站內的「短影片牆」：學生在網站上觀看，影片從這台伺服器播放。</Alert>
+            )}
+            <div className="row">
+              {toYoutube ? (
+                <select className="input" value={privacy} onChange={(e) => setPrivacy(e.target.value)} aria-label="YouTube 隱私設定">
+                  <option value="unlisted">YouTube 不公開（僅限連結）</option>
+                  <option value="public">YouTube 公開</option>
+                </select>
+              ) : null}
+              <Button
+                variant="primary"
+                icon="upload"
+                loading={busy === 'publish'}
+                onClick={() =>
+                  run(
+                    'publish',
+                    () => api.shorts.publish(asset.id, { generationVersion: asset.generationVersion, destination: toYoutube ? 'youtube' : 'site', ...(toYoutube ? { privacyStatus: privacy } : {}) }),
+                    toYoutube ? '已發布到短影片牆並上傳 YouTube' : '已發布到站內短影片牆',
+                  )
+                }
+              >
+                發布到短影片牆
               </Button>
             </div>
           </div>
@@ -513,7 +607,7 @@ function AssetDetail({ asset, onChanged, youtubeEnabled }) {
             <label className="btn btn-secondary btn-sm file-btn">
               {busy === 'replace' ? <span className="spinner spinner-sm" /> : <Icon name="upload" size={15} />}
               <span>更換檔案（新版本）</span>
-              <input type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => e.target.files[0] && run('replace', () => api.shorts.replaceFile(asset.id, e.target.files[0]), '已更換檔案，請重新審核')} />
+              <input type="file" accept={SHORT_FILE_TYPES} hidden onChange={(e) => e.target.files[0] && run('replace', () => api.shorts.replaceFile(asset.id, e.target.files[0]), '已更換檔案，請重新審核')} />
             </label>
           ) : null}
           {asset.status === 'archived' ? (
@@ -526,7 +620,7 @@ function AssetDetail({ asset, onChanged, youtubeEnabled }) {
               variant="ghost"
               icon="archive"
               onClick={async () => {
-                if (!(await confirm({ title: '封存短影片', message: '封存後會從短影片牆移除，YouTube 影片會轉為私人。', confirmText: '封存' }))) return;
+                if (!(await confirm({ title: '封存短影片', message: asset.youtubeUrl ? '封存後會從短影片牆移除，YouTube 影片會轉為私人。' : '封存後會從短影片牆移除，之後可以解除封存。', confirmText: '封存' }))) return;
                 run('archive', () => api.shorts.archive(asset.id, '教師封存'), '已封存');
               }}
             >
@@ -589,8 +683,8 @@ function UploadAssetModal({ open, onClose, courseId, scripts, onCreated }) {
       }
     >
       <form id="asset-form" className="stack" onSubmit={submit}>
-        <Field label="影片檔（直式 9:16，MP4 / MOV / WebM）" required>
-          {(id) => <input id={id} type="file" className="input" accept="video/mp4,video/quicktime,video/webm" onChange={(e) => setForm({ ...form, file: e.target.files[0] || null })} />}
+        <Field label="影片檔（直式 9:16，MP4 / MOV / MKV / WebM）" required hint="自己拍攝或剪輯的影片。也可以在已核准的腳本按「用腳本製作影片」，直接在網頁上產生。">
+          {(id) => <input id={id} type="file" className="input" accept={SHORT_FILE_TYPES} onChange={(e) => setForm({ ...form, file: e.target.files[0] || null })} />}
         </Field>
         <Field label="來源腳本" hint="只列出已核准的腳本；選擇後標題預設為腳本標題">
           {(id) => (
@@ -624,10 +718,12 @@ function UploadAssetModal({ open, onClose, courseId, scripts, onCreated }) {
   );
 }
 
-function AssetsTab({ courseId, scriptsEnabled, youtubeEnabled }) {
+function AssetsTab({ courseId, courseTitle, scriptsEnabled, youtubeEnabled }) {
   const assets = useAsync(() => api.courses.shorts(courseId), [courseId]);
   const approved = useAsync(() => (scriptsEnabled ? api.courses.scripts(courseId, { status: 'approved' }) : Promise.resolve([])), [courseId, scriptsEnabled]);
-  const [selected, setSelected] = useState(null);
+  // ?asset= opens the short just made from a script.
+  const assetParam = useQueryParam('asset');
+  const [selected, setSelected] = useState(assetParam);
   const [open, setOpen] = useState(false);
   const list = assets.data || [];
   const current = list.find((a) => a.id === selected) || null;
@@ -661,7 +757,9 @@ function AssetsTab({ courseId, scriptsEnabled, youtubeEnabled }) {
                     <Badge status={a.status} label={ASSET_STATUS_LABELS[a.status]} />
                   </span>
                 </button>
-                {a.id === selected && current ? <AssetDetail asset={current} youtubeEnabled={youtubeEnabled} onChanged={() => assets.reload({ silent: true })} /> : null}
+                {a.id === selected && current ? (
+                  <AssetDetail asset={current} youtubeEnabled={youtubeEnabled} scriptsEnabled={scriptsEnabled} courseId={courseId} courseTitle={courseTitle} onChanged={() => assets.reload({ silent: true })} />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -694,13 +792,19 @@ export function ShortsStudio() {
   const courseId = courseParam || courses.data?.[0]?.id || null;
   const scriptsEnabled = Boolean(config?.shortScriptsEnabled);
   const tab = tabParam || (scriptsEnabled ? 'topics' : 'assets');
+  const courseTitle = courses.data?.find((c) => c.id === courseId)?.title || '';
+  const openMadeShort = (asset) => {
+    setQueryParam('script', null);
+    setQueryParam('tab', 'assets');
+    setQueryParam('asset', asset.id);
+  };
 
   if (courses.loading || !config) return <Spinner />;
   return (
     <>
       <PageHeader
         title="短影片工作室"
-        subtitle="從學生常問的問題產生有證據的一分鐘短影片腳本，審核後發布到短影片牆"
+        subtitle="學生常問的問題 → 有課程影片佐證的八段腳本 → 用腳本製作直式影片（或自己拍攝上傳）→ 審核後發布到短影片牆"
         actions={
           courses.data?.length ? (
             <select className="input" value={courseId || ''} onChange={(e) => setQueryParam('course', e.target.value)} aria-label="選擇課程">
@@ -723,6 +827,7 @@ export function ShortsStudio() {
             value={tab}
             onChange={(value) => {
               setQueryParam('script', null);
+              setQueryParam('asset', null);
               setQueryParam('tab', value);
             }}
             tabs={[
@@ -745,8 +850,10 @@ export function ShortsStudio() {
               }}
             />
           ) : null}
-          {tab === 'scripts' && scriptsEnabled ? <ScriptsTab key={courseId} courseId={courseId} selectedId={scriptParam} onSelect={(id) => setQueryParam('script', id)} /> : null}
-          {tab === 'assets' ? <AssetsTab key={courseId} courseId={courseId} scriptsEnabled={scriptsEnabled} youtubeEnabled={Boolean(config.youtubeUploadEnabled)} /> : null}
+          {tab === 'scripts' && scriptsEnabled ? (
+            <ScriptsTab key={courseId} courseId={courseId} courseTitle={courseTitle} selectedId={scriptParam} onSelect={(id) => setQueryParam('script', id)} onMade={openMadeShort} />
+          ) : null}
+          {tab === 'assets' ? <AssetsTab key={courseId} courseId={courseId} courseTitle={courseTitle} scriptsEnabled={scriptsEnabled} youtubeEnabled={Boolean(config.youtubeUploadEnabled)} /> : null}
         </>
       )}
     </>

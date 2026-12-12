@@ -97,7 +97,7 @@ test('bind with a course-scoped token, then ask; history is kept to 8 messages',
   for (let i = 0; i < 5; i += 1) await sendEvents([textEvent(`索引會拖慢寫入嗎 ${i}`)]);
   const user = await h.models.User.findById(student.user._id).lean();
   assert.ok(user.lineConversationHistory.length <= 8);
-  assert.match(lastReply().text, /今天的提問次數已用完|今日剩餘提問/);
+  assert.match(lastReply().text, /提問次數已用完|今日剩餘提問/);
 });
 
 test('plain token binding asks for a course; postback switches course', async () => {
@@ -217,4 +217,59 @@ test('the simulator turns itself off once the Messaging API is configured', asyn
   } finally {
     env.line.channelAccessToken = saved;
   }
+});
+
+test('LINE replies turn the Markdown of web answers into plain text', () => {
+  const { markdownToPlainText } = require('../src/utils/markdownText');
+  const answer = [
+    '### 重點整理',
+    '**外來鍵**會檢查參考的值，例如 `customer_id`：',
+    '- 維持*參考完整性*',
+    '* 刪除時可設定 CASCADE',
+    '1. 第一步',
+    '',
+    '| 特性 | 說明 |',
+    '| --- | :---: |',
+    '| 原子性 | 全做或全不做 |',
+    '---',
+    '```sql',
+    'SELECT * FROM orders;',
+    '```',
+    '參考 [講義](https://example.edu/notes)',
+  ].join('\n');
+  assert.equal(
+    markdownToPlainText(answer),
+    [
+      '重點整理',
+      '外來鍵會檢查參考的值，例如 customer_id：',
+      '• 維持參考完整性',
+      '• 刪除時可設定 CASCADE',
+      '1. 第一步',
+      '',
+      '特性｜說明',
+      '原子性｜全做或全不做',
+      '',
+      'SELECT * FROM orders;',
+      '參考 講義（https://example.edu/notes）',
+    ].join('\n'),
+  );
+  assert.equal(markdownToPlainText('a * b * c 與 2*3*4'), 'a * b * c 與 2*3*4', 'lone asterisks are left alone');
+});
+
+test('LINE: teacher answers are free, and similar ones are offered as quick replies', async () => {
+  const { teacher, student, course } = await setup();
+  await h.call('POST', `/api/courses/${course._id}/faqs`, { token: teacher.token, body: { question: '期中考考哪些範圍？', answer: '**第 1–4 講**，含 JOIN。' } });
+  const token = await h.call('POST', '/api/line/bind-token', { token: student.token, body: { courseId: String(course._id) } });
+  await sendEvents([textEvent(token.body.data.bindMessage)]);
+  await h.models.User.updateOne({ _id: student.user._id }, { dailyAskLimitOverride: 0 });
+
+  await sendEvents([textEvent('期中考範圍是什麼')]);
+  assert.match(lastReply().text, /老師認證的回答：\n第 1–4 講，含 JOIN。/);
+  assert.match(lastReply().text, /今日剩餘提問：0 次（老師認證的回答不扣次數）/);
+
+  await sendEvents([textEvent('考試範圍')]);
+  const refused = lastReply();
+  assert.match(refused.text, /提問次數已用完/);
+  assert.match(refused.text, /老師回答過相似的問題[\s\S]*• 期中考考哪些範圍？/);
+  assert.deepEqual(refused.quickReply.items.map((item) => item.action), [{ type: 'message', label: '期中考考哪些範圍？', text: '期中考考哪些範圍？' }]);
 });

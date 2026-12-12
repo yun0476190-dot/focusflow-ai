@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DailyQuestionsChart, RankBars } from '../src/components/Charts.jsx';
 import { FeedbackProvider } from '../src/components/ui.jsx';
+import { Markdown } from '../src/components/Markdown.jsx';
 import App from '../src/App.jsx';
 import { LineSimulator } from '../src/pages/student/LineSimulator.jsx';
+import { starterQuestions } from '../src/pages/student/CourseStudy.jsx';
 import { getSession, setSession } from '../src/lib/session.js';
 
 afterEach(() => {
@@ -178,5 +180,30 @@ describe('line simulator', () => {
     ]);
     expect(onStatus).toHaveBeenLastCalledWith(status);
     expect(JSON.parse(sessionStorage.getItem('test-sim')).length).toBe(5);
+  });
+});
+
+describe('markdown answers', () => {
+  test('render lists, bold and code blocks, and never turn answer text into HTML', () => {
+    const answer = '**交易**要滿足 ACID：\n- 原子性\n- 一致性\n\n```sql\nBEGIN;\n```\n<img src=x onerror="window.hacked=1"> [連結](https://example.edu)';
+    const { container } = render(<Markdown text={answer} />);
+    expect(container.querySelector('strong').textContent).toBe('交易');
+    expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['原子性', '一致性']);
+    expect(container.querySelector('pre code').textContent).toBe('BEGIN;');
+    expect(screen.getByRole('button', { name: '複製程式碼' })).toBeTruthy();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror="window.hacked=1">');
+    const link = screen.getByRole('link', { name: '連結' });
+    expect(link.getAttribute('href')).toBe('https://example.edu');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+});
+
+describe('assistant starter questions', () => {
+  test('ask for the course outline and for the lecture on screen', () => {
+    expect(starterQuestions(null)).toEqual(['這門課的重點是什麼？']);
+    expect(starterQuestions({ title: '第 3 講：索引與交易（ACID）' })).toEqual(['這門課的重點是什麼？', '第 3 講的重點是什麼？']);
+    expect(starterQuestions({ title: '第二講 正規化' })[1]).toBe('第二講的重點是什麼？');
+    expect(starterQuestions({ title: 'JOIN 合併查詢' })[1]).toBe('「JOIN 合併查詢」在講什麼？');
   });
 });

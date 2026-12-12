@@ -31,6 +31,15 @@ const QUESTION_STATUSES = Object.freeze({ ANSWERED: 'answered', NO_MATCH: 'no_ma
 
 const QUESTION_SOURCES = Object.freeze({ API: 'api', LINE: 'line', DEBUG: 'debug' });
 
+/**
+ * Where an answer comes from: the lecture transcript, an outline of the lectures, general
+ * knowledge (the lectures do not cover it; labelled as such) or a teacher-certified answer.
+ */
+const ANSWER_SOURCES = Object.freeze({ TRANSCRIPT: 'transcript', OVERVIEW: 'overview', GENERAL: 'general', TEACHER: 'teacher' });
+
+/** A question a student forwarded to the teacher ("問老師"). */
+const TEACHER_QUESTION_STATUSES = Object.freeze({ OPEN: 'open', ANSWERED: 'answered', CLOSED: 'closed' });
+
 const USAGE_EVENTS = Object.freeze({
   LOGIN: 'login',
   WATCH: 'watch',
@@ -38,6 +47,7 @@ const USAGE_EVENTS = Object.freeze({
   ASK: 'ask',
   CLIP_VIEW: 'clip_view',
   SHORT_SCRIPT_GENERATE: 'short_script_generate',
+  SHORT_VOICE_GENERATE: 'short_voice_generate',
 });
 
 const NOTIFICATION_SOURCES = Object.freeze({
@@ -45,6 +55,8 @@ const NOTIFICATION_SOURCES = Object.freeze({
   SYSTEM_MAINTENANCE: 'system_maintenance',
   SHORT_ASSET_REJECTED: 'short_asset_rejected',
   COURSE_ANNOUNCEMENT: 'course_announcement',
+  STUDENT_QUESTION: 'student_question',
+  TEACHER_REPLY: 'teacher_reply',
 });
 
 /** Student verdict on one AI answer (👍 / 👎). */
@@ -106,6 +118,8 @@ module.exports = {
   YOUTUBE_UPLOAD_STATUSES,
   QUESTION_STATUSES,
   QUESTION_SOURCES,
+  ANSWER_SOURCES,
+  TEACHER_QUESTION_STATUSES,
   USAGE_EVENTS,
   NOTIFICATION_SOURCES,
   ANSWER_RATINGS,

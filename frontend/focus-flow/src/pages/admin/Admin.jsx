@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, fetchObjectUrl } from '../../lib/api.js';
+import { Markdown } from '../../components/Markdown.jsx';
 import { useAsync, useDocumentTitle } from '../../lib/hooks.js';
 import { Link } from '../../lib/router.jsx';
 import {
@@ -493,10 +494,10 @@ function QuestionsLog() {
               <strong>問題：</strong>
               {open.question}
             </p>
-            <p className="prewrap">
+            <div>
               <strong>回答：</strong>
-              {open.answer || '—'}
-            </p>
+              {open.answer ? <Markdown className="answer-md" text={open.answer} /> : '—'}
+            </div>
             <p className="muted small">
               {open.userName}・{open.courseTitle}・{formatDateTime(open.askedAt)}・引用 {open.matchCount ?? 0} 段・{open.runtime.provider || '—'}
               {open.runtime.errorCode ? `・錯誤 ${open.runtime.errorCode}` : ''}
@@ -826,6 +827,17 @@ export function AdminSystem() {
           <StatusRow label="短影片腳本自動化" ok={null}>
             {s.shortScripts.enabled ? '啟用' : '停用'}
           </StatusRow>
+          {s.shortVoice ? (
+            <StatusRow label="短影片 AI 配音" ok={s.shortVoice.provider === 'gemini' ? true : s.shortVoice.setting === 'disabled' ? null : false}>
+              {s.shortVoice.provider === 'gemini'
+                ? `Gemini 語音・${s.shortVoice.model}・每位老師每天 ${s.shortVoice.dailyLimit < 0 ? '不限' : `${s.shortVoice.dailyLimit} 段`}`
+                : s.shortVoice.provider === 'mock'
+                  ? '模擬（提示音，不是真人語音）'
+                  : s.shortVoice.setting === 'disabled'
+                    ? '停用'
+                    : '未設定 GEMINI_API_KEY'}
+            </StatusRow>
+          ) : null}
         </Card>
       </div>
       <p className="muted small">產生時間 {formatDateTime(s.generatedAt)}</p>

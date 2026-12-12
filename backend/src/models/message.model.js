@@ -31,6 +31,7 @@ const messageSchema = new Schema(
     replyToMessageId: { type: Schema.Types.ObjectId, ref: 'Message', default: null, index: true },
     errorCode: { type: String, trim: true, default: null },
     answerStatus: { type: String, trim: true, default: null },
+    answerSource: { type: String, trim: true, default: null },
     sources: { type: [sourceSchema], default: [] },
     standaloneQuestion: { type: String, trim: true, default: null },
     runtime: { type: Schema.Types.Mixed, default: {} },

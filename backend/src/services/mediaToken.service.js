@@ -12,7 +12,8 @@ const { unauthorized } = require('../utils/appError');
  */
 function issueMediaToken(user, { kind, resourceId, urlPath, mimeType }) {
   const ttl = env.mediaTokenTtlSeconds;
-  const token = jwt.sign({ sub: String(user._id), rid: resourceId, kind, typ: 'media' }, resolveJwtSecret(), { expiresIn: ttl });
+  const ver = user.tokenVersion || 0;
+  const token = jwt.sign({ sub: String(user._id), rid: resourceId, kind, typ: 'media', ver }, resolveJwtSecret(), { expiresIn: ttl });
   return {
     token,
     url: `${urlPath}?token=${encodeURIComponent(token)}`,
@@ -33,7 +34,9 @@ async function verifyMediaToken(token, { kind, resourceId }) {
     throw unauthorized('INVALID_MEDIA_TOKEN', '播放連結已失效，請重新整理頁面');
   }
   const user = await User.findById(payload.sub).lean();
-  if (!user || user.isActive === false) throw unauthorized('INVALID_MEDIA_TOKEN', '播放連結已失效，請重新整理頁面');
+  if (!user || user.isActive === false || (Number(payload.ver) || 0) !== (user.tokenVersion || 0)) {
+    throw unauthorized('INVALID_MEDIA_TOKEN', '播放連結已失效，請重新整理頁面');
+  }
   return {
     id: String(user._id),
     _id: user._id,
@@ -42,6 +45,7 @@ async function verifyMediaToken(token, { kind, resourceId }) {
     role: user.role,
     isActive: user.isActive,
     dailyAskLimitOverride: user.dailyAskLimitOverride ?? null,
+    tokenVersion: user.tokenVersion || 0,
   };
 }
 

@@ -19,6 +19,7 @@ const line = require('../controllers/line.controller');
 const misc = require('../controllers/misc.controller');
 const admin = require('../controllers/admin.controller');
 const shorts = require('../controllers/shorts.controller');
+const teacherQuestions = require('../controllers/teacherQuestion.controller');
 
 const { ADMIN, TEACHER, STUDENT } = ROLES;
 const staff = authorizeRoles(TEACHER, ADMIN);
@@ -44,6 +45,7 @@ router.post('/auth/admin/login', auth.adminLogin);
 router.post('/auth/password-reset/request', auth.requestPasswordReset);
 router.post('/auth/password-reset/confirm', auth.confirmPasswordReset);
 router.post('/auth/logout', authenticate, auth.logout);
+router.post('/auth/logout-all', authenticate, auth.logoutAll);
 router.get('/auth/me', authenticate, auth.me);
 router.patch('/auth/me', authenticate, auth.updateMe);
 router.post('/auth/change-password', authenticate, auth.changePassword);
@@ -78,6 +80,8 @@ router.post('/courses/join', studentOnly, course.join);
 router.get('/courses/:courseId', course.get);
 router.patch('/courses/:courseId', staff, course.update);
 router.delete('/courses/:courseId', staff, course.remove);
+router.get('/courses/:courseId/sandbox', course.sandbox);
+router.post('/courses/:courseId/sandbox/check', staff, course.checkSandbox);
 
 router.get('/courses/:courseId/videos', course.listVideos);
 router.post('/courses/:courseId/videos', staff, uploadSingleVideo, course.uploadVideo);
@@ -98,9 +102,13 @@ router.delete('/courses/:courseId/enrollments/:studentId', staff, course.revokeS
 router.post('/courses/:courseId/join-code', staff, course.regenerateJoinCode);
 router.delete('/courses/:courseId/join-code', staff, course.disableJoinCode);
 
+router.get('/courses/:courseId/common-questions', course.listCommonQuestions);
 router.get('/courses/:courseId/faqs', staff, course.listFaqs);
+router.post('/courses/:courseId/faqs', staff, course.createFaq);
 router.delete('/courses/:courseId/faqs', staff, course.clearFaqs);
+router.patch('/courses/:courseId/faqs/:faqId', staff, course.updateFaq);
 router.delete('/courses/:courseId/faqs/:faqId', staff, course.deleteFaq);
+router.get('/courses/:courseId/teacher-questions', staff, teacherQuestions.listCourse);
 router.get('/courses/:courseId/answer-ratings', staff, course.listRatings);
 
 router.get('/courses/:courseId/announcements', course.listAnnouncements);
@@ -145,6 +153,12 @@ router.put('/conversations/:conversationId/messages/:messageId/rating', qa.rateM
 router.patch('/conversations/:conversationId', qa.renameConversation);
 router.delete('/conversations/:conversationId', qa.deleteConversation);
 
+/* "問老師": students forward a question, the teacher replies */
+router.post('/teacher-questions', teacherQuestions.create);
+router.get('/teacher-questions/mine', teacherQuestions.mine);
+router.post('/teacher-questions/:teacherQuestionId/answer', staff, teacherQuestions.answer);
+router.post('/teacher-questions/:teacherQuestionId/close', staff, teacherQuestions.close);
+
 /* notifications */
 router.get('/notifications', misc.listNotifications);
 router.post('/notifications/read-all', misc.markAllRead);
@@ -160,6 +174,7 @@ router.post('/short-scripts/:scriptId/generate', staff, requireShortScripts, sho
 router.post('/short-scripts/:scriptId/review', staff, requireShortScripts, shorts.reviewScript);
 router.post('/short-scripts/:scriptId/dismiss', staff, requireShortScripts, shorts.dismiss);
 router.post('/short-scripts/:scriptId/restore', staff, requireShortScripts, shorts.restore);
+router.post('/short-scripts/:scriptId/voiceover', staff, requireShortScripts, shorts.voiceover);
 
 router.get('/shorts/wall', shorts.wall);
 router.get('/youtube/shorts', shorts.wall);

@@ -86,6 +86,8 @@ async function confirmPasswordReset({ email, code, newPassword }) {
   authService.assertValidPassword(newPassword);
   user.passwordHash = await authService.hashPassword(newPassword);
   user.passwordReset = null;
+  // Whoever triggered the reset may be locked out of a device that someone else still holds.
+  authService.revokeTokens(user);
   await user.save();
   return { reset: true };
 }

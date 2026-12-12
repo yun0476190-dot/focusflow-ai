@@ -46,7 +46,7 @@ export function ErrorBox({ error, onRetry }) {
 }
 
 export function Alert({ tone = 'info', children, icon }) {
-  const iconName = icon || (tone === 'critical' || tone === 'warning' ? 'alert' : 'info');
+  const iconName = icon || (tone === 'critical' || tone === 'warning' ? 'alert' : tone === 'good' ? 'check' : 'info');
   return (
     <div className={`alert alert-${tone}`} role={tone === 'critical' ? 'alert' : 'status'}>
       <Icon name={iconName} />

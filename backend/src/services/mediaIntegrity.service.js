@@ -19,14 +19,14 @@ async function readHead(filePath, length = 64) {
 
 /**
  * Structural sanity check of an uploaded container: an ISO-BMFF box (MP4/MOV) or an EBML
- * header (MKV). Rejects renamed text files and truncated junk before they reach the pipeline.
+ * header (MKV, WebM). Rejects renamed text files and truncated junk before they reach the pipeline.
  */
 async function inspectVideoContainer(filePath, extension) {
   const head = await readHead(filePath);
   if (head.length < 12) return { ok: false, reason: '檔案過小或內容不完整' };
   const ext = String(extension || '').toLowerCase();
-  if (ext === '.mkv') {
-    return head.subarray(0, 4).equals(EBML_MAGIC) ? { ok: true, container: 'matroska' } : { ok: false, reason: '不是有效的 MKV 影片' };
+  if (ext === '.mkv' || ext === '.webm') {
+    return head.subarray(0, 4).equals(EBML_MAGIC) ? { ok: true, container: 'matroska' } : { ok: false, reason: `不是有效的 ${ext.slice(1).toUpperCase()} 影片` };
   }
   const boxType = head.subarray(4, 8).toString('latin1');
   if (MP4_BOX_TYPES.has(boxType)) return { ok: true, container: 'iso-bmff' };

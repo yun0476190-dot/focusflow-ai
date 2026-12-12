@@ -3,7 +3,7 @@
 const Question = require('../models/question.model');
 const UsageLog = require('../models/usageLog.model');
 const { env } = require('../config/env');
-const { QUESTION_STATUSES, USAGE_EVENTS, ROLES } = require('../constants/enums');
+const { QUESTION_STATUSES, USAGE_EVENTS, ROLES, ANSWER_SOURCES } = require('../constants/enums');
 const { tooMany } = require('../utils/appError');
 const { startOfTaipeiDay, startOfTaipeiMonth } = require('../utils/time');
 
@@ -18,12 +18,16 @@ function resolveDailyLimit(user) {
   return Number(override);
 }
 
-/** Questions asked today (Taipei), web and LINE merged. Failed questions do not count. */
+/**
+ * Questions asked today (Taipei), web and LINE merged. Failed questions do not count, and
+ * neither do teacher-certified answers: no model was asked.
+ */
 function countTodayQuestions(userId, now = new Date()) {
   return Question.countDocuments({
     userId,
     askedAt: { $gte: startOfTaipeiDay(now) },
     status: { $ne: QUESTION_STATUSES.FAILED },
+    answerSource: { $ne: ANSWER_SOURCES.TEACHER },
   });
 }
 
@@ -44,10 +48,21 @@ async function getAskQuota(user, now = new Date()) {
   };
 }
 
-async function assertWithinDailyLimit(user) {
+const quotaExhausted = (quota) => !quota.unlimited && quota.used >= quota.limit;
+
+/**
+ * Throws DAILY_ASK_LIMIT_REACHED (details: the quota). suggest() may add
+ * details.relatedFaqs: teacher answers to similar questions, which stay free.
+ */
+async function assertWithinDailyLimit(user, suggest = null) {
   const quota = await getAskQuota(user);
-  if (!quota.unlimited && quota.used >= quota.limit) {
-    throw tooMany('DAILY_ASK_LIMIT_REACHED', `今天的提問次數已用完（每日 ${quota.limit} 次），明天再來問吧！`, quota);
+  if (quotaExhausted(quota)) {
+    const relatedFaqs = suggest ? await suggest() : [];
+    throw tooMany(
+      'DAILY_ASK_LIMIT_REACHED',
+      `今天的 AI 提問次數已用完（每日 ${quota.limit} 次），明天再來問吧！老師認證的常見問題不扣次數，可以到課程頁的「常見問題」查；急著問的話，也可以用「問老師」直接問老師。`,
+      relatedFaqs.length ? { ...quota, relatedFaqs } : quota,
+    );
   }
   return quota;
 }
@@ -94,6 +109,7 @@ module.exports = {
   resolveDailyLimit,
   countTodayQuestions,
   getAskQuota,
+  quotaExhausted,
   assertWithinDailyLimit,
   assertWithinTokenBudget,
   monthlyTokenSummary,

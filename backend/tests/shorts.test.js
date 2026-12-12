@@ -149,3 +149,79 @@ test('script routes are hidden when the feature flag is off', async () => {
     env.shortScript.automationEnabled = true;
   }
 });
+
+test('short asset: a WebM recorded in the browser is accepted, a renamed file is not', async () => {
+  const { teacher, course } = await setup();
+  const fields = { title: '索引迷思', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' };
+  const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01]), Buffer.from('webm-cluster'.padEnd(256, '.'))]);
+  const ok = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: 'short.webm', buffer: webm, type: 'video/webm' }], fields),
+  });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const media = await h.call('POST', `/api/shorts/${ok.body.data.id}/media-token`, { token: teacher.token });
+  const stream = await h.call('GET', media.body.data.url, { headers: { range: 'bytes=0-3' } });
+  assert.equal(stream.status, 206);
+  assert.equal(stream.headers.get('content-type'), 'video/webm');
+
+  const renamed = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: 'short.webm', buffer: h.fakeMp4('x'), type: 'video/webm' }], fields),
+  });
+  assert.equal(renamed.body.error.code, 'INVALID_VIDEO_FILE');
+  assert.match(renamed.body.error.message, /WEBM/);
+  const avi = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: 'short.avi', buffer: h.fakeMp4('y'), type: 'video/x-msvideo' }], fields),
+  });
+  assert.equal(avi.body.error.code, 'INVALID_FILE_TYPE');
+  assert.match(avi.body.error.message, /MP4、MOV、MKV、WEBM/);
+});
+
+test('publish without YouTube: the short goes on the site wall and streams from this server', async () => {
+  const { teacher, student, course } = await setup();
+  const created = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: 's.mp4', buffer: h.fakeMp4('site-only') }], { title: '索引迷思', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' }),
+  });
+  const id = created.body.data.id;
+  await h.call('POST', `/api/shorts/${id}/review`, { token: teacher.token, body: { decision: 'approve', generationVersion: 1 } });
+
+  const uploadMode = h.env.youtube.uploadMode;
+  h.env.youtube.uploadMode = 'disabled';
+  try {
+    assert.equal((await h.call('GET', '/api/config/public')).body.data.youtubeUploadEnabled, false);
+    const bad = await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: { destination: 'tiktok' } });
+    assert.equal(bad.status, 400);
+    const youtube = await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: { destination: 'youtube' } });
+    assert.equal(youtube.body.error.code, 'YOUTUBE_UPLOAD_NOT_CONFIGURED');
+
+    const published = await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: { generationVersion: 1 } });
+    assert.equal(published.status, 200, JSON.stringify(published.body));
+    assert.equal(published.body.data.status, 'published');
+    assert.equal(published.body.data.publishedTo, 'site');
+    assert.equal(published.body.data.youtubeVideoId, null);
+    assert.equal(published.body.data.playback.type, 'local');
+    assert.equal(published.body.data.youtubeUpload, null, 'nothing was uploaded');
+
+    const wall = await h.call('GET', '/api/shorts/wall', { token: student.token });
+    assert.deepEqual(wall.body.data.items.map((item) => item.id), [id]);
+    const media = await h.call('POST', `/api/shorts/${id}/media-token`, { token: student.token });
+    assert.equal((await h.call('GET', media.body.data.url, { headers: { range: 'bytes=0-3' } })).status, 206);
+    assert.equal((await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: {} })).body.error.code, 'SHORT_ASSET_ALREADY_PUBLISHED');
+
+    // A file wiped by a host restart cannot be published to the site.
+    const second = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+      token: teacher.token,
+      form: h.videoForm('file', [{ name: 's2.mp4', buffer: h.fakeMp4('gone') }], { title: '正規化', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' }),
+    });
+    await h.call('POST', `/api/shorts/${second.body.data.id}/review`, { token: teacher.token, body: { decision: 'approve', generationVersion: 1 } });
+    const asset = await h.models.ShortAsset.findById(second.body.data.id);
+    require('fs').rmSync(asset.filePath);
+    const missing = await h.call('POST', `/api/shorts/${second.body.data.id}/publish`, { token: teacher.token, body: {} });
+    assert.equal(missing.status, 409);
+    assert.equal(missing.body.error.code, 'SHORT_ASSET_FILE_MISSING');
+  } finally {
+    h.env.youtube.uploadMode = uploadMode;
+  }
+});

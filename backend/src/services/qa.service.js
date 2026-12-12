@@ -3,25 +3,37 @@
 const Question = require('../models/question.model');
 const UsageLog = require('../models/usageLog.model');
 const { env } = require('../config/env');
-const { QUESTION_STATUSES, QUESTION_SOURCES, USAGE_EVENTS, ROLES } = require('../constants/enums');
+const { QUESTION_STATUSES, QUESTION_SOURCES, USAGE_EVENTS, ROLES, ANSWER_SOURCES } = require('../constants/enums');
 const { AppError, badRequest } = require('../utils/appError');
 const { looksLikeBrokenEncoding, normalizeQuestion, truncate } = require('../utils/textEncoding');
 const logger = require('../utils/logger');
 const { contentFeatures } = require('../utils/mockEmbedding');
 const { loadCourse, assertCanAccessCourse } = require('./courseAccess.service');
 const { collectScopedVideos, countScopedSegments } = require('./bridgeScope.service');
-const { assertWithinDailyLimit, assertWithinTokenBudget, getAskQuota } = require('./askLimits.service');
+const { assertWithinDailyLimit, assertWithinTokenBudget, getAskQuota, quotaExhausted } = require('./askLimits.service');
 const faqCache = require('./faqCache.service');
 const { embedQuery } = require('./embedding.service');
-const { retrieveSegments } = require('./retrieval.service');
+const { retrieveSegments, overviewSegments } = require('./retrieval.service');
+const { executeAnswerSql } = require('./answerCode.service');
+const { detectOverview } = require('../utils/overviewIntent');
 const answerGeneration = require('./answerGeneration.service');
 const llm = require('./llmClient.service');
 
 const { NO_ANSWER_TEXT } = answerGeneration;
 const REFERENTIAL = /(這個|那個|這些|那些|它|他們|它們|剛剛|剛才|上面|前面|同樣|那麼|那如果|還有呢|為什麼|怎麼說|舉例|例子|呢[?？]?$)/;
 
+/**
+ * Keeps line breaks and indentation, so pasted code or SQL stays readable for the model and
+ * in the chat; only trailing spaces and runs of blank lines are dropped.
+ */
 function validateQuestion(raw) {
-  const question = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  const question = String(raw ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+$/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   if (!question) throw badRequest('VALIDATION_ERROR', '請輸入問題');
   if (looksLikeBrokenEncoding(question)) throw badRequest('QUESTION_ENCODING_INVALID', '問題文字編碼異常，請重新輸入');
   if ([...question].length > env.qa.maxQuestionLength) {
@@ -52,7 +64,9 @@ async function buildStandaloneQuestion(question, history) {
         timeoutMs: Math.min(env.answer.timeoutMs, 15_000),
       });
       const text = result.text.split('\n')[0].replace(/^["「『]|["」』]$/g, '').trim();
-      if (text && text.length <= 200) return { text, rewritten: text !== question, usage: result.usage };
+      // A rewrite much longer than the question itself is the model answering, not rewriting.
+      const maxLength = Math.max(200, [...question].length + 100);
+      if (text && [...text].length <= maxLength) return { text, rewritten: text !== question, usage: result.usage };
     } catch (error) {
       logger.warn('question_rewrite_failed', { error: error.message });
     }
@@ -76,7 +90,7 @@ function snapshotMatches(hits, videosById) {
 }
 
 /** Writes the usage log first, then the question pointing at it (idempotent link). */
-async function recordQuestion({ user, course, question, answer, status, source, matches, citations, runtime, questionEmbedding }) {
+async function recordQuestion({ user, course, question, answer, status, source, matches, citations, runtime, questionEmbedding, answerSource = null }) {
   const usage = await UsageLog.create({
     userId: user._id,
     courseId: course._id,
@@ -97,6 +111,7 @@ async function recordQuestion({ user, course, question, answer, status, source, 
     answer,
     status,
     source,
+    answerSource: status === QUESTION_STATUSES.ANSWERED ? answerSource : null,
     matchCount: matches.length,
     topSegmentId: citations[0]?.segmentId || matches[0]?.segmentId || null,
     matches,
@@ -131,7 +146,7 @@ async function recordFailure({ user, course, question, source, error, runtime })
   }
 }
 
-function presentResult({ doc, course, question, answer, status, citations, cache, quota, standalone, runtime, debug }) {
+function presentResult({ doc, course, question, answer, status, citations, cache, quota, standalone, runtime, debug, answerSource = null, codeRuns = [], relatedFaqs = [] }) {
   const result = {
     questionId: String(doc._id),
     courseId: String(course._id),
@@ -139,9 +154,16 @@ function presentResult({ doc, course, question, answer, status, citations, cache
     answer,
     status,
     noAnswer: status === QUESTION_STATUSES.NO_MATCH,
+    answerSource: status === QUESTION_STATUSES.ANSWERED ? answerSource : null,
     citations,
     fromCache: cache || null,
     standaloneQuestion: standalone && standalone !== question ? standalone : null,
+    // Typos fixed before searching (主見 -> 主鍵), so the student sees how the question was read.
+    searchCorrections: runtime?.retrievalQuery?.corrections || [],
+    // The answer's SQL, run on the course's sample database: [{ language, code, ok, columns, rows, ... }].
+    codeRuns,
+    // "老師回答過相似的問題": certified questions close to this one ([{ id, question }]).
+    relatedFaqs,
     quota,
     askedAt: doc.askedAt,
   };
@@ -150,33 +172,73 @@ function presentResult({ doc, course, question, answer, status, citations, cache
 }
 
 /**
+ * The daily limit, except that a question a teacher-certified answer covers is always
+ * allowed (it is answered without a model, so it is free). The 429 carries suggestions.
+ */
+async function assertCanAsk(user, courseOrId, question) {
+  const quota = await getAskQuota(user);
+  if (!quotaExhausted(quota)) return quota;
+  const courseId = courseOrId?._id || courseOrId;
+  const faqs = await faqCache.listCertifiedFaqs(courseId);
+  if (faqCache.matchCertifiedFaq(faqs, { questions: [question] })) return quota;
+  return assertWithinDailyLimit(user, () => faqCache.relatedCertifiedFaqs(faqs, question));
+}
+
+/**
  * The QA flow (manual 7-2 / UC-04):
- * validate -> access -> daily limit -> scope -> FAQ exact -> token budget -> embedding ->
- * FAQ semantic -> retrieval -> generation -> citations -> record -> FAQ save.
+ * validate -> access -> certified answer (exact / fuzzy; free) -> daily limit -> scope ->
+ * FAQ exact -> token budget -> embedding -> certified / FAQ semantic -> retrieval ->
+ * generation -> citations -> record -> FAQ save.
  * history (conversation follow-ups) disables the FAQ cache in both directions.
+ * Overview questions ("這門課的重點是什麼？", "第 3 講在講什麼？") skip the search and get an
+ * outline of every video instead; they bypass the FAQ cache, whose semantic match would
+ * confuse "第 2 講的重點" with "第 3 講的重點".
  */
 async function askQuestion({ user, courseId, question: rawQuestion, source = QUESTION_SOURCES.API, history = [] }) {
   const startedAt = Date.now();
   const question = validateQuestion(rawQuestion);
   const course = await loadCourse(courseId);
   await assertCanAccessCourse(user, course);
-  await assertWithinDailyLimit(user);
 
   const debug = user.role !== ROLES.STUDENT;
-  const useCache = env.qa.faqCacheEnabled && history.length === 0;
+  let useCache = env.qa.faqCacheEnabled && history.length === 0;
   const normalized = normalizeQuestion(question);
   const runtime = { provider: llm.activeModel().provider, model: llm.activeModel().model, promptVersion: env.qa.promptVersion };
-  const finish = async ({ answer, status, citations, matches, cache = null, standalone = null, questionEmbedding = null, extra = {} }) => {
+  let certifiedFaqs = [];
+  const finish = async ({ answer, status, citations, matches, cache = null, standalone = null, questionEmbedding = null, answerSource = null, codeRuns = [], extra = {} }) => {
     Object.assign(runtime, extra, { cache, latencyMs: Date.now() - startedAt });
-    const doc = await recordQuestion({ user, course, question, answer, status, source, matches, citations, runtime, questionEmbedding });
+    const doc = await recordQuestion({ user, course, question, answer, status, source, matches, citations, runtime, questionEmbedding, answerSource });
     const quota = await getAskQuota(user);
-    return presentResult({ doc, course, question, answer, status, citations, cache, quota, standalone, runtime, debug });
+    const relatedFaqs = answerSource === ANSWER_SOURCES.TEACHER ? [] : faqCache.relatedCertifiedFaqs(certifiedFaqs, standalone || question);
+    return presentResult({ doc, course, question, answer, status, citations, cache, quota, standalone, runtime, debug, answerSource, codeRuns, relatedFaqs });
   };
+  const fromCertified = (faq, how, extra = {}) =>
+    finish({
+      answer: faq.answer,
+      status: QUESTION_STATUSES.ANSWERED,
+      citations: faq.matches || [],
+      matches: [],
+      cache: 'certified',
+      answerSource: ANSWER_SOURCES.TEACHER,
+      extra: { faqId: String(faq._id), certifiedMatch: how, ...extra },
+    });
 
   try {
+    // Teacher-certified answers come first, cache setting, transcripts and daily limit or
+    // not: they are course content and cost no model call (so they do not count either).
+    certifiedFaqs = await faqCache.listCertifiedFaqs(course._id);
+    const certifiedFirst = faqCache.matchCertifiedFaq(certifiedFaqs, { questions: [question] });
+    if (certifiedFirst) {
+      await faqCache.recordFaqHit(certifiedFirst.faq._id);
+      return await fromCertified(certifiedFirst.faq, certifiedFirst.how, { faqScore: certifiedFirst.score ?? undefined });
+    }
+    await assertWithinDailyLimit(user, () => faqCache.relatedCertifiedFaqs(certifiedFaqs, question));
+
     const videos = await collectScopedVideos(course, { onlyCompleted: true });
     const videosById = new Map(videos.map((v) => [String(v._id), v]));
     const allowedVideoIds = [...videosById.keys()];
+    const directOverview = detectOverview(question, videos, { courseTitle: course.title });
+    if (directOverview) useCache = false;
     if (!(await countScopedSegments(allowedVideoIds))) {
       return await finish({
         answer: NO_ANSWER_TEXT,
@@ -197,6 +259,7 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
           citations: exact.matches || [],
           matches: [],
           cache: 'exact',
+          answerSource: ANSWER_SOURCES.TRANSCRIPT,
           extra: { faqId: String(exact._id) },
         });
       }
@@ -204,7 +267,22 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
 
     await assertWithinTokenBudget(user);
     const standalone = await buildStandaloneQuestion(question, history);
+    const overview =
+      directOverview || (standalone.rewritten ? detectOverview(standalone.text, videos, { focus: question, courseTitle: course.title }) : null);
+    if (overview) useCache = false;
     const { vector, contract } = await embedQuery(standalone.text);
+
+    // The follow-up rewritten as a standalone question, and similar meaning (real embeddings).
+    if (!overview) {
+      const certified = faqCache.matchCertifiedFaq(certifiedFaqs, {
+        questions: standalone.rewritten ? [standalone.text] : [],
+        embedding: vector,
+      });
+      if (certified) {
+        await faqCache.recordFaqHit(certified.faq._id);
+        return await fromCertified(certified.faq, certified.how, { faqScore: certified.score ?? undefined });
+      }
+    }
 
     if (useCache) {
       const similar = await faqCache.findFaqBySimilarEmbedding(course._id, vector);
@@ -216,28 +294,55 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
           citations: similar.faq.matches || [],
           matches: [],
           cache: 'semantic',
+          answerSource: ANSWER_SOURCES.TRANSCRIPT,
           questionEmbedding: vector,
           extra: { faqScore: Number(similar.score.toFixed(4)), faqId: String(similar.faq._id) },
         });
       }
     }
 
-    const retrieval = await retrieveSegments({ allowedVideoIds, queryVector: vector, questionText: standalone.text });
-    const generation = await answerGeneration.generateAnswer({
+    const retrieval = overview
+      ? { hits: await overviewSegments(overview), method: `overview_${overview.scope}`, parentIds: [] }
+      : await retrieveSegments({
+          allowedVideoIds,
+          queryVector: vector,
+          questionText: standalone.text,
+          videos,
+          embed: async (text) => (await embedQuery(text)).vector,
+        });
+    const sandbox = course.sandbox?.sqlEnabled || course.sandbox?.pythonEnabled ? course.sandbox : null;
+    const generationInput = {
       question,
       courseTitle: course.title,
+      courseDescription: course.description,
       hits: retrieval.hits,
       videosById,
       history,
+      overview,
+      allowGeneral: course.aiGeneralAnswers !== false,
+      sandbox,
+    };
+    // SQL in the answer is run on the course's sample database; failing SQL gets one repair turn.
+    const executed = await executeAnswerSql({
+      generation: await answerGeneration.generateAnswer(generationInput),
+      sandbox,
+      regenerate: (repair) => answerGeneration.generateAnswer({ ...generationInput, repair }),
     });
-    const citations = answerGeneration.buildCitations(generation.labeled, generation.usedLabels, videosById);
-    const answered = !generation.noAnswer && citations.length > 0;
+    const { generation, codeRuns } = executed;
+    const citations = answerGeneration.buildCitations(
+      generation.labeled,
+      generation.usedLabels,
+      videosById,
+      overview ? answerGeneration.OVERVIEW_CITATION_LIMIT : undefined,
+    );
+    const answered = !generation.noAnswer && (citations.length > 0 || generation.answerSource === ANSWER_SOURCES.GENERAL);
     const answer = answered ? generation.answer : NO_ANSWER_TEXT;
     const rewriteTokens = standalone.usage?.totalTokens || 0;
+    const repairUsage = executed.repairUsage || {};
     const tokens = {
-      promptTokens: generation.usage.promptTokens + (standalone.usage?.promptTokens || 0),
-      completionTokens: generation.usage.completionTokens + (standalone.usage?.completionTokens || 0),
-      totalTokens: generation.usage.totalTokens + rewriteTokens,
+      promptTokens: generation.usage.promptTokens + (standalone.usage?.promptTokens || 0) + (repairUsage.promptTokens || 0),
+      completionTokens: generation.usage.completionTokens + (standalone.usage?.completionTokens || 0) + (repairUsage.completionTokens || 0),
+      totalTokens: generation.usage.totalTokens + rewriteTokens + (repairUsage.totalTokens || 0),
     };
     const result = await finish({
       answer,
@@ -246,22 +351,29 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
       matches: snapshotMatches(retrieval.hits, videosById),
       standalone: standalone.text,
       questionEmbedding: vector,
+      answerSource: answered ? generation.answerSource : null,
+      codeRuns: answered ? codeRuns : [],
       extra: {
+        answerMode: generation.mode || undefined,
         provider: generation.provider,
         model: generation.model,
         answerFallback: generation.fallback || null,
         answerAttempts: generation.attempts?.length ? generation.attempts : undefined,
         retrievalMethod: retrieval.method,
+        retrievalQuery: retrieval.query || undefined,
         parentIds: retrieval.parentIds,
         hitCount: retrieval.hits.length,
         topScore: retrieval.hits[0]?.score ?? null,
         usedLabels: generation.usedLabels,
+        codeRuns: codeRuns.length ? codeRuns.map(({ ok, rowCount, error }) => ({ ok, rowCount, error })) : undefined,
+        sqlRepaired: executed.repaired || undefined,
         embedding: { provider: contract.provider, model: contract.model, dimension: contract.dimension },
         tokens,
       },
     });
-    // A fallback answer must not be served from the FAQ cache once the model is back.
-    if (useCache && answered && normalized && !generation.fallback) {
+    // Only transcript answers are cached: general ones are not course content, and a fallback
+    // answer must not be served once the model is back.
+    if (useCache && answered && normalized && !generation.fallback && generation.answerSource === ANSWER_SOURCES.TRANSCRIPT) {
       await faqCache
         .saveFaqEntry({ courseId: course._id, question, normalizedQuestion: normalized, answer, matches: citations, questionEmbedding: vector })
         .catch((error) => logger.warn('faq_save_failed', { error: error.message }));
@@ -296,4 +408,4 @@ async function listMyQuestions(user, { courseId, limit = 20 } = {}) {
   }));
 }
 
-module.exports = { askQuestion, validateQuestion, buildStandaloneQuestion, listMyQuestions, NO_ANSWER_TEXT };
+module.exports = { askQuestion, assertCanAsk, validateQuestion, buildStandaloneQuestion, listMyQuestions, NO_ANSWER_TEXT };

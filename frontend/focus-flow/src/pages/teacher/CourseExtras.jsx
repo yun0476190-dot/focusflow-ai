@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
+import { Markdown } from '../../components/Markdown.jsx';
 import { useAsync } from '../../lib/hooks.js';
 import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
+import { Link } from '../../lib/router.jsx';
 import { Alert, Badge, Button, Card, CopyButton, Empty, ErrorBox, Field, Modal, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
 
 const faqNote = (count) => (count ? `，並清除 ${count} 筆 FAQ 快取` : '');
@@ -243,7 +245,7 @@ export function RatingsTab({ courseId, videos }) {
               {item.rating.comment ? <blockquote className="rating-comment">{item.rating.comment}</blockquote> : null}
               <details>
                 <summary className="muted small">AI 的回答{item.fromCache ? '（來自 FAQ 快取）' : ''}</summary>
-                <p className="prewrap">{item.answer || '—'}</p>
+                {item.answer ? <Markdown className="answer-md" text={item.answer} /> : <p>—</p>}
               </details>
               {item.sources.length ? (
                 <ul className="rating-sources">
@@ -431,6 +433,156 @@ export function JoinCodeCard({ course, onChanged }) {
             產生邀請碼
           </Button>
         </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ student questions (問老師) */
+
+const TQ_FILTERS = [
+  { value: 'open', label: '待回覆' },
+  { value: 'answered', label: '已回覆' },
+  { value: '', label: '全部' },
+];
+const TQ_STATUS = { open: { tone: 'warning', label: '待回覆' }, answered: { tone: 'good', label: '已回覆' }, closed: { tone: 'info', label: '不需回覆' } };
+
+function TeacherQuestionItem({ item, onChanged }) {
+  const [reply, setReply] = useState(item.answer || '');
+  const [certify, setCertify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(item.status !== 'answered');
+  const toast = useToast();
+  const status = TQ_STATUS[item.status] || TQ_STATUS.open;
+
+  const send = async (event) => {
+    event.preventDefault();
+    if (!reply.trim()) return;
+    setBusy(true);
+    try {
+      await api.teacherQuestions.answer(item.id, { answer: reply.trim(), certify });
+      toast(certify ? '已回覆，並存成老師認證答案' : '已回覆，學生會收到通知');
+      setEditing(false);
+      onChanged();
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = async () => {
+    setBusy(true);
+    try {
+      await api.teacherQuestions.close(item.id);
+      toast('已標為不需回覆');
+      onChanged();
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="tq-item">
+      <div className="tq-head">
+        <Badge tone={status.tone} label={status.label} />
+        <span className="muted small">
+          {item.student ? item.student.name : '匿名同學'}・{formatDateTime(item.createdAt)}
+        </span>
+        {item.origin === 'direct' ? <Badge tone="info" label="直接提問" /> : null}
+        {item.certified ? <Badge tone="good" label="已存成老師認證答案" /> : null}
+      </div>
+      <p className="tq-question prewrap">{item.question}</p>
+      {item.video ? (
+        <p className="small">
+          關於：
+          <Link to={`/courses/${item.courseId}?view=study&video=${item.video.id}`}>{item.video.title}</Link>
+          {item.video.atSec !== null ? ` ${formatSeconds(item.video.atSec)}` : ''}
+        </p>
+      ) : null}
+      {item.note ? <p className="tq-note prewrap">補充：{item.note}</p> : null}
+      {item.origin === 'direct' ? null : (
+        <details className="tq-ai">
+          <summary className="small">
+            AI 的回答{item.aiAnswered ? (item.aiAnswerSource === 'general' ? '（一般知識）' : '') : '（答不出來）'}
+          </summary>
+          <Markdown className="answer-md" text={item.aiAnswer} />
+        </details>
+      )}
+      {editing ? (
+        <form className="stack" onSubmit={send}>
+          <textarea className="input" rows={3} maxLength={4000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="回覆學生（支援 Markdown）" aria-label="回覆內容" />
+          <label className="check">
+            <input type="checkbox" checked={certify} onChange={(e) => setCertify(e.target.checked)} />
+            <span>同時存成老師認證答案：之後學生問同一題（換個說法也算），AI 助教直接回覆這個答案，不扣學生的 AI 次數，也會列在學生的「常見問題」</span>
+          </label>
+          <div className="row">
+            <Button variant="primary" type="submit" icon="send" loading={busy} disabled={!reply.trim()}>
+              回覆
+            </Button>
+            {item.status === 'open' ? (
+              <Button variant="ghost" onClick={close} disabled={busy}>
+                不需回覆
+              </Button>
+            ) : null}
+            {item.status === 'answered' ? (
+              <Button variant="ghost" onClick={() => setEditing(false)}>
+                取消
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <div className="teacher-reply">
+          <span className="teacher-reply-head">
+            <Icon name="user" size={13} /> 你的回覆・{formatDateTime(item.answeredAt)}
+          </span>
+          <Markdown className="answer-md" text={item.answer} />
+          <div>
+            <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+              修改回覆
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function StudentQuestionsTab({ courseId, onChanged }) {
+  const [status, setStatus] = useState('open');
+  const list = useAsync(() => api.courses.teacherQuestions(courseId, status ? { status } : undefined), [courseId, status]);
+  const changed = () => {
+    list.reload({ silent: true });
+    onChanged?.();
+  };
+  return (
+    <Card
+      title="學生提問"
+      subtitle="學生在課程頁「問老師」直接提的問題，以及從 AI 助教轉來的問題（多半是 AI 答不出來的）。回覆會通知學生並顯示在學生的「問老師」分頁；存成老師認證答案後，學生之後問同一題（換個說法也算），AI 助教會直接用你的答案回覆。"
+      actions={
+        <div className="segmented" role="group" aria-label="篩選">
+          {TQ_FILTERS.map((f) => (
+            <button key={f.value} type="button" className={status === f.value ? 'active' : ''} aria-pressed={status === f.value} onClick={() => setStatus(f.value)}>
+              {f.label}
+              {f.value === 'open' && list.data?.open ? ` (${list.data.open})` : ''}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <ErrorBox error={list.error} onRetry={list.reload} />
+      {list.loading ? (
+        <Spinner />
+      ) : !list.data?.items.length ? (
+        <Empty icon="chat" title={status === 'open' ? '沒有待回覆的問題' : '還沒有學生提問'} />
+      ) : (
+        <ul className="tq-list">
+          {list.data.items.map((item) => (
+            <TeacherQuestionItem key={item.id} item={item} onChanged={changed} />
+          ))}
+        </ul>
       )}
     </Card>
   );

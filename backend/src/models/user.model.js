@@ -50,6 +50,8 @@ const userSchema = new Schema(
     },
     lineConversationHistory: { type: [lineHistorySchema], default: [] },
     passwordReset: { type: passwordResetSchema, default: null },
+    // Signed into every token as `ver`; raising it signs out every device (auth.service).
+    tokenVersion: { type: Number, default: 0, min: 0 },
     // Students only: null = site default, -1 = unlimited, n > 0 = custom daily limit.
     dailyAskLimitOverride: { type: Number, default: null, min: -1 },
   },

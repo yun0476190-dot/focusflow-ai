@@ -36,6 +36,9 @@ function mountApiDocs(app) {
 /** Optional single-process deployment: serve the built SPA from the same origin. */
 function mountFrontend(app) {
   if (!fs.existsSync(path.join(FRONTEND_DIST, 'index.html'))) return;
+  // Code practice runtimes keep their file names across versions: always revalidate (ETag).
+  app.use('/sandbox', express.static(path.join(FRONTEND_DIST, 'sandbox'), { index: false, maxAge: 0 }));
+  app.use('/sandbox', (req, res) => res.status(404).end());
   app.use(express.static(FRONTEND_DIST, { index: false, maxAge: env.isProduction ? '7d' : 0 }));
   app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(FRONTEND_DIST, 'index.html')));
 }

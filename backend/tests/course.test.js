@@ -110,24 +110,99 @@ test('enrollment assign / revoke / CSV import', async () => {
   assert.equal(login.status, 200, 'new students log in with their student number');
 });
 
-test('watch progress reaches 100% after 80% of every video', async () => {
+/** Pretends the previous progress report of every video arrived `seconds` ago. */
+async function ageWatchReports(student, course, seconds) {
+  const at = new Date(Date.now() - seconds * 1000);
+  await h.models.Enrollment.updateOne({ studentId: student._id, courseId: course._id }, { $set: { 'videoStates.$[].lastReportAt': at } });
+}
+
+test('watch progress counts the stretches actually played, 80% of every video', async () => {
   const { user: teacher } = await h.createUser('teacher');
   const { user: student, token } = await h.createUser('student');
   const course = await h.createCourse(teacher);
   await h.enroll(student, course);
   const v1 = await h.createProcessedVideo(course, teacher, ['a', 'b', 'c', 'd']); // 120 s
   const v2 = await h.createProcessedVideo(course, teacher, ['e', 'f']); // 60 s
+  const progress = (video, body) => h.call('POST', `/api/courses/${course._id}/videos/${video._id}/progress`, { token, body });
   const open = await h.call('POST', `/api/courses/${course._id}/videos/${v1._id}/open`, { token });
   assert.equal(open.body.data.recorded, true);
-  const partial = await h.call('POST', `/api/courses/${course._id}/videos/${v1._id}/progress`, { token, body: { watchedSec: 30, positionSec: 60 } });
-  assert.equal(partial.body.data.watched, false);
-  const done = await h.call('POST', `/api/courses/${course._id}/videos/${v1._id}/progress`, { token, body: { watchedSec: 40, positionSec: 100 } });
-  assert.equal(done.body.data.watched, true);
+
+  const first = await progress(v1, { watchedSec: 15, positionSec: 15, ranges: [[0, 15]] });
+  assert.equal(first.body.data.watched, false);
+  assert.equal(first.body.data.watchedPercent, 12);
+  assert.equal(first.body.data.resumeSec, 15);
+  await ageWatchReports(student, course, 30);
+  const more = await progress(v1, { watchedSec: 30, positionSec: 45, ranges: [[15, 45]] });
+  assert.equal(more.body.data.watchedPercent, 37);
+  await ageWatchReports(student, course, 30);
+  // Replaying the same stretch adds nothing; the stretch after it does.
+  await progress(v1, { watchedSec: 20, positionSec: 30, ranges: [[10, 30]] });
+  await ageWatchReports(student, course, 30);
+  const done = await progress(v1, { watchedSec: 50, positionSec: 100, ranges: [[45, 100]] });
+  assert.equal(done.body.data.watched, true, JSON.stringify(done.body));
   assert.equal(done.body.data.progress, 50);
-  const second = await h.call('POST', `/api/courses/${course._id}/videos/${v2._id}/progress`, { token, body: { watchedSec: 60, completed: true } });
+  assert.equal(done.body.data.resumeSec, 100);
+
+  const videos = await h.call('GET', `/api/courses/${course._id}/videos`, { token });
+  const listed = new Map(videos.body.data.map((v) => [v.id, v]));
+  assert.equal(listed.get(String(v1._id)).watched, true);
+  assert.equal(listed.get(String(v1._id)).resumeSec, 100);
+  assert.equal(listed.get(String(v2._id)).watched, false);
+  assert.equal(listed.get(String(v2._id)).resumeSec, null);
+
+  await ageWatchReports(student, course, 60);
+  const second = await progress(v2, { watchedSec: 55, positionSec: 60, ranges: [[0, 55]] });
   assert.equal(second.body.data.progress, 100);
+  assert.equal(second.body.data.resumeSec, null, 'the end of a video is not a resume point');
   const logs = await h.models.UsageLog.countDocuments({ userId: student._id, event: 'watch' });
-  assert.equal(logs, 3);
+  assert.equal(logs, 5, 'every report with playing time is a usage event');
+});
+
+test('watch ranges: merging, uncovered parts, the credit budget and resume points', () => {
+  const { normalizeRanges, mergeRanges, addRanges, creditBudget, resumePoint, watchedPercent } = require('../src/utils/watchRanges');
+  assert.deepEqual(normalizeRanges([[5, 1], [-3, 4], ['x', 9], { start: 10, end: 200 }], 100), [
+    { start: 0, end: 4 },
+    { start: 10, end: 100 },
+  ]);
+  assert.deepEqual(mergeRanges([{ start: 10, end: 20 }, { start: 0, end: 5 }, { start: 20.5, end: 30 }]), [
+    { start: 0, end: 5 },
+    { start: 10, end: 30 },
+  ]);
+  const added = addRanges([{ start: 0, end: 10 }], [{ start: 5, end: 40 }], 20);
+  assert.deepEqual(added, { ranges: [{ start: 0, end: 30 }], addedSec: 20 }, 'only uncovered seconds spend the budget');
+  const now = new Date('2026-12-11T10:00:00Z');
+  assert.equal(creditBudget(null, now), 60);
+  assert.equal(creditBudget(new Date('2026-12-11T09:59:50Z'), now), 30);
+  assert.equal(creditBudget(new Date('2026-12-10T10:00:00Z'), now), 360, 'a long pause earns no more than two minutes');
+  assert.equal(resumePoint(5, 600), null);
+  assert.equal(resumePoint(300.7, 600), 300);
+  assert.equal(resumePoint(590, 600), null);
+  assert.equal(watchedPercent(50, 0), null);
+  assert.equal(watchedPercent(130, 120), 100);
+});
+
+test('jumping to the end, `completed: true` or a forged long range does not mark a video watched', async () => {
+  const { user: teacher } = await h.createUser('teacher');
+  const { user: student, token } = await h.createUser('student');
+  const course = await h.createCourse(teacher);
+  await h.enroll(student, course);
+  const video = await h.createProcessedVideo(course, teacher, ['a', 'b', 'c', 'd']); // 120 s
+  const progress = (body) => h.call('POST', `/api/courses/${course._id}/videos/${video._id}/progress`, { token, body });
+
+  const dragged = await progress({ watchedSec: 2, positionSec: 118, ranges: [[0, 2]] });
+  assert.equal(dragged.body.data.watched, false);
+  assert.equal((await progress({ watchedSec: 1, positionSec: 120, completed: true })).body.data.watched, false);
+  // One request claiming the whole video: only what fits in the time since the last report counts.
+  const forged = await progress({ watchedSec: 120, positionSec: 120, ranges: [[0, 120]] });
+  assert.equal(forged.body.data.watched, false);
+  assert.ok(forged.body.data.watchedPercent < 10, `credited ${forged.body.data.watchedPercent}%`);
+  await ageWatchReports(student, course, 20); // 20 s of wall-clock time earns at most 60 s of video
+  const capped = await progress({ watchedSec: 120, positionSec: 120, ranges: [[0, 120]] });
+  assert.equal(capped.body.data.watched, false);
+  assert.ok(capped.body.data.watchedPercent <= 55, `credited ${capped.body.data.watchedPercent}%`);
+  const enrollment = await h.models.Enrollment.findOne({ studentId: student._id, courseId: course._id }).lean();
+  assert.equal(enrollment.progress, 0);
+  assert.equal(enrollment.videoStates.length, 1);
 });
 
 test('course deletion cascades but keeps questions and usage logs', async () => {

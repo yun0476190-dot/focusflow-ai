@@ -10,8 +10,8 @@ const { AppError, badRequest, conflict, notFound } = require('../utils/appError'
 const { assertObjectId, sameId } = require('../utils/objectId');
 const { truncate } = require('../utils/textEncoding');
 const { loadCourse, assertCanAccessCourse } = require('./courseAccess.service');
-const { assertWithinDailyLimit } = require('./askLimits.service');
 const qa = require('./qa.service');
+const teacherQuestions = require('./teacherQuestion.service');
 
 const MAX_TITLE = 60;
 
@@ -19,7 +19,7 @@ function presentConversation(c) {
   return { id: String(c._id), courseId: String(c.courseId), title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt };
 }
 
-function presentMessage(m) {
+function presentMessage(m, teacherQuestion = null) {
   return {
     id: String(m._id),
     conversationId: String(m.conversationId),
@@ -28,6 +28,8 @@ function presentMessage(m) {
     status: m.status,
     errorCode: m.errorCode || null,
     answerStatus: m.answerStatus || null,
+    answerSource: m.answerSource || null,
+    teacherQuestion,
     replyToMessageId: m.replyToMessageId ? String(m.replyToMessageId) : null,
     sources: (m.sources || []).map((s) => ({
       videoId: s.videoId,
@@ -42,7 +44,10 @@ function presentMessage(m) {
       jumpUrl: s.jumpUrl,
     })),
     standaloneQuestion: m.standaloneQuestion || null,
+    searchCorrections: m.runtime?.searchCorrections || [],
+    codeRuns: m.runtime?.codeRuns || [],
     fromCache: m.runtime?.fromCache || null,
+    relatedFaqs: m.runtime?.relatedFaqs || [],
     rating: m.rating?.value ? { value: m.rating.value, comment: m.rating.comment || '', ratedAt: m.rating.ratedAt } : null,
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,
@@ -100,7 +105,8 @@ async function deleteConversation(user, conversationId) {
 async function listMessages(user, conversationId) {
   const conversation = await loadOwnConversation(user, conversationId);
   const messages = await Message.find({ conversationId: conversation._id }).sort({ createdAt: 1, _id: 1 }).limit(500).lean();
-  return { conversation: presentConversation(conversation), messages: messages.map(presentMessage) };
+  const forwarded = await teacherQuestions.forMessages(messages.filter((m) => m.role === 'assistant').map((m) => m._id));
+  return { conversation: presentConversation(conversation), messages: messages.map((m) => presentMessage(m, forwarded.get(String(m._id)) || null)) };
 }
 
 /** Completed turns before `beforeDate`, oldest first, capped to MAX_CONVERSATION_TURNS. */
@@ -137,9 +143,16 @@ async function settleAssistantMessage({ user, conversation, assistant, question,
     assistant.status = 'completed';
     assistant.errorCode = null;
     assistant.answerStatus = result.status;
+    assistant.answerSource = result.answerSource || null;
     assistant.sources = sourcesFromCitations(result.citations);
     assistant.standaloneQuestion = result.standaloneQuestion;
-    assistant.runtime = { questionId: result.questionId, fromCache: result.fromCache };
+    assistant.runtime = {
+      questionId: result.questionId,
+      fromCache: result.fromCache,
+      searchCorrections: result.searchCorrections || [],
+      codeRuns: result.codeRuns || [],
+      relatedFaqs: result.relatedFaqs || [],
+    };
     await assistant.save();
     return { assistant, quota: result.quota };
   } catch (error) {
@@ -160,7 +173,8 @@ async function sendMessage(user, conversationId, body = {}) {
   const question = qa.validateQuestion(body.content ?? body.question);
   const course = await loadCourse(String(conversation.courseId));
   await assertCanAccessCourse(user, course);
-  await assertWithinDailyLimit(user);
+  // Out of AI questions, a question a teacher-certified answer covers still goes through.
+  await qa.assertCanAsk(user, course, question);
   const pending = await Message.exists({ conversationId: conversation._id, status: 'pending' });
   if (pending) throw conflict('CONVERSATION_BUSY', '上一個問題還在回答中，請稍候');
 
@@ -173,7 +187,7 @@ async function sendMessage(user, conversationId, body = {}) {
     status: 'pending',
     replyToMessageId: userMessage._id,
   });
-  if (Conversation.UNNAMED_TITLES.has(conversation.title)) conversation.title = truncate(question, 30);
+  if (Conversation.UNNAMED_TITLES.has(conversation.title)) conversation.title = truncate(question.replace(/\s+/g, ' '), 30);
   conversation.updatedAt = new Date();
   await conversation.save();
 
@@ -194,7 +208,7 @@ async function retryMessage(user, conversationId, messageId) {
   if (assistant.status !== 'failed') throw conflict('MESSAGE_RETRY_NOT_ALLOWED', '只有失敗的回答可以重試');
   const userMessage = await Message.findOne({ _id: assistant.replyToMessageId, conversationId: conversation._id });
   if (!userMessage) throw conflict('MESSAGE_RETRY_NOT_ALLOWED', '找不到原始問題，無法重試');
-  await assertWithinDailyLimit(user);
+  await qa.assertCanAsk(user, conversation.courseId, userMessage.content);
   // Claim the retry so two clicks cannot run it twice.
   const claimed = await Message.findOneAndUpdate(
     { _id: assistant._id, status: 'failed' },

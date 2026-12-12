@@ -9,6 +9,7 @@ const runtimeState = require('./runtimeState');
 const queue = require('./videoProcessingQueue.service');
 const sttProcess = require('./sttProcess.service');
 const youtubeUpload = require('./youtubeUpload.service');
+const shortVoice = require('./shortVoice.service');
 const { isMailConfigured } = require('./mailer.service');
 const { activeModel } = require('./llmClient.service');
 const { currentContract } = require('./embedding.service');
@@ -84,6 +85,7 @@ async function systemStatus() {
     },
     mail: { configured: isMailConfigured(), transport: env.mail.transport },
     shortScripts: { enabled: env.shortScript.automationEnabled },
+    shortVoice: { provider: shortVoice.voiceProvider(), setting: env.shortVoice.provider, model: env.shortVoice.model, dailyLimit: env.shortVoice.dailyLimit },
     uploads: { dir: env.upload.dir, writable: isWritable(env.upload.dir), maxVideoSizeMb: env.upload.maxVideoSizeMb },
     warnings,
   };

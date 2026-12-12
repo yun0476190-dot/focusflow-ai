@@ -82,6 +82,8 @@ function normalizePayload(payload) {
   };
 }
 
+const endSentence = (text) => (/[。！？!?…]$/.test(text) ? text : `${text}。`);
+
 function firstSentence(text, max = 70) {
   const sentence = String(text || '').split(/(?<=[。！？!?])/)[0] || text;
   return truncate(sentence.replace(/\s+/g, ' ').trim(), max);
@@ -92,7 +94,8 @@ function generateTemplatePayload({ topic, evidence }) {
   const carrier = assertArcApplicable(evidence);
   const cue = findTransitionCue(carrier.rawText);
   const cueIndex = carrier.rawText.toLowerCase().indexOf(cue);
-  const before = carrier.rawText.slice(0, cueIndex).trim() || carrier.rawText;
+  // 「很多同學以為…，但是其實…」: the misconception is the clause before the cue, without its comma.
+  const before = carrier.rawText.slice(0, cueIndex).replace(/[，,、；;：:\s]+$/, '').trim() || carrier.rawText;
   const after = carrier.rawText.slice(cueIndex).trim();
   const others = evidence.filter((e) => e.code !== carrier.code);
   const pick = (i) => others[i % Math.max(others.length, 1)] || carrier;
@@ -105,7 +108,7 @@ function generateTemplatePayload({ topic, evidence }) {
     beats: [
       { key: 'hook', narration: truncate(`你真的懂「${topic}」嗎？很多同學都在這裡卡關。`, MAX_NARRATION), onScreenText: truncate(topic, 20), evidence: [] },
       { key: 'context', narration: firstSentence(contextSource.rawText), onScreenText: '先看情境', evidence: [contextSource.code] },
-      { key: 'misconception', narration: truncate(`常見的想法是：${firstSentence(before, 60)}`, MAX_NARRATION), onScreenText: '常見誤解', evidence: [carrier.code] },
+      { key: 'misconception', narration: truncate(`常見的想法是：${endSentence(firstSentence(before, 60))}`, MAX_NARRATION), onScreenText: '常見誤解', evidence: [carrier.code] },
       { key: 'turn', narration: firstSentence(after, 90), onScreenText: '關鍵轉折', evidence: [carrier.code] },
       { key: 'concept', narration: firstSentence(conceptSource.rawText), onScreenText: '核心觀念', evidence: [conceptSource.code] },
       { key: 'example', narration: truncate(`舉例來說，${firstSentence(exampleSource.rawText, 70)}`, MAX_NARRATION), onScreenText: '舉個例子', evidence: [exampleSource.code] },

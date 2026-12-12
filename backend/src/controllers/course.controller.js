@@ -30,6 +30,12 @@ module.exports = {
   remove: asyncHandler(async (req, res) => {
     sendSuccess(res, await courseService.deleteCourse(req.user, req.params.courseId));
   }),
+  sandbox: asyncHandler(async (req, res) => {
+    sendSuccess(res, await courseService.getCourseSandbox(req.user, req.params.courseId));
+  }),
+  checkSandbox: asyncHandler(async (req, res) => {
+    sendSuccess(res, await courseService.checkCourseSandbox(req.user, req.params.courseId, req.body || {}));
+  }),
 
   /* videos */
   listVideos: asyncHandler(async (req, res) => {
@@ -84,11 +90,20 @@ module.exports = {
   }),
 
   /* FAQ cache */
+  listCommonQuestions: asyncHandler(async (req, res) => {
+    sendSuccess(res, await faqCache.listCommonQuestions(req.user, req.params.courseId, { q: req.query.q }));
+  }),
   listFaqs: asyncHandler(async (req, res) => {
     sendSuccess(res, await faqCache.listCourseFaqs(req.user, req.params.courseId));
   }),
   clearFaqs: asyncHandler(async (req, res) => {
     sendSuccess(res, await faqCache.clearCourseFaqsByUser(req.user, req.params.courseId));
+  }),
+  createFaq: asyncHandler(async (req, res) => {
+    sendSuccess(res, await faqCache.createCertifiedFaq(req.user, req.params.courseId, req.body || {}), 201);
+  }),
+  updateFaq: asyncHandler(async (req, res) => {
+    sendSuccess(res, await faqCache.updateCourseFaq(req.user, req.params.courseId, req.params.faqId, req.body || {}));
   }),
   deleteFaq: asyncHandler(async (req, res) => {
     sendSuccess(res, await faqCache.deleteCourseFaq(req.user, req.params.courseId, req.params.faqId));

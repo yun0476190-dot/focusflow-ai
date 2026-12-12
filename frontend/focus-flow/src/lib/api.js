@@ -33,8 +33,9 @@ function buildQuery(query) {
 /**
  * Calls the API and unwraps the { success, data } envelope. A 401 on an authenticated call
  * ends the session (expired / revoked token); login failures are left to the caller.
+ * keepalive lets a small request finish while the page is being closed (progress reports).
  */
-export async function request(method, path, { body, form, query, signal, raw = false } = {}) {
+export async function request(method, path, { body, form, query, signal, raw = false, keepalive = false } = {}) {
   const token = getToken();
   const headers = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -46,7 +47,7 @@ export async function request(method, path, { body, form, query, signal, raw = f
   }
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}${buildQuery(query)}`, { method, headers, body: payload, signal });
+    response = await fetch(`${API_BASE}${path}${buildQuery(query)}`, { method, headers, body: payload, signal, ...(keepalive ? { keepalive: true } : {}) });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new ApiError(0, 'NETWORK_ERROR', '無法連線到伺服器，請確認網路或稍後再試');
@@ -159,6 +160,7 @@ export const api = {
     requestReset: (email) => post('/api/auth/password-reset/request', { email }),
     confirmReset: (body) => post('/api/auth/password-reset/confirm', body),
     logout: () => post('/api/auth/logout'),
+    logoutAll: () => post('/api/auth/logout-all'),
     me: () => get('/api/auth/me'),
     updateMe: (body) => patch('/api/auth/me', body),
     changePassword: (body) => post('/api/auth/change-password', body),
@@ -177,6 +179,8 @@ export const api = {
     regenerateJoinCode: (id) => post(`/api/courses/${id}/join-code`),
     disableJoinCode: (id) => del(`/api/courses/${id}/join-code`),
     update: (id, body) => patch(`/api/courses/${id}`, body),
+    sandbox: (id) => get(`/api/courses/${id}/sandbox`),
+    checkSandbox: (id, sqlSetup) => post(`/api/courses/${id}/sandbox/check`, { sqlSetup }),
     remove: (id) => del(`/api/courses/${id}`),
     videos: (id) => get(`/api/courses/${id}/videos`),
     uploadVideo: (id, { file, subtitle, title, week, lesson }, onProgress) => {
@@ -201,7 +205,8 @@ export const api = {
     attach: (id, videoId) => post(`/api/courses/${id}/videos/${videoId}/attach`),
     detach: (id, videoId) => del(`/api/courses/${id}/videos/${videoId}/attach`),
     videoOpened: (id, videoId) => post(`/api/courses/${id}/videos/${videoId}/open`),
-    videoProgress: (id, videoId, body) => post(`/api/courses/${id}/videos/${videoId}/progress`, body),
+    // keepalive: the report sent while the tab closes must still arrive (it holds the resume point).
+    videoProgress: (id, videoId, body) => post(`/api/courses/${id}/videos/${videoId}/progress`, body, { keepalive: true }),
     createBatch: (id, files, titles, onProgress) => {
       const form = new FormData();
       form.append('titles', JSON.stringify(titles));
@@ -217,9 +222,13 @@ export const api = {
       return postForm(`/api/courses/${id}/enrollments/import`, form);
     },
     revoke: (id, studentId) => del(`/api/courses/${id}/enrollments/${studentId}`),
+    commonQuestions: (id, query) => get(`/api/courses/${id}/common-questions`, query),
     faqs: (id) => get(`/api/courses/${id}/faqs`),
     clearFaqs: (id) => del(`/api/courses/${id}/faqs`),
     deleteFaq: (id, faqId) => del(`/api/courses/${id}/faqs/${faqId}`),
+    createFaq: (id, body) => post(`/api/courses/${id}/faqs`, body),
+    updateFaq: (id, faqId, body) => patch(`/api/courses/${id}/faqs/${faqId}`, body),
+    teacherQuestions: (id, query) => get(`/api/courses/${id}/teacher-questions`, query),
     ratings: (id, query) => get(`/api/courses/${id}/answer-ratings`, query),
     announcements: (id) => get(`/api/courses/${id}/announcements`),
     createAnnouncement: (id, body) => post(`/api/courses/${id}/announcements`, body),
@@ -272,6 +281,12 @@ export const api = {
     rename: (id, title) => patch(`/api/conversations/${id}`, { title }),
     remove: (id) => del(`/api/conversations/${id}`),
   },
+  teacherQuestions: {
+    create: (body) => post('/api/teacher-questions', body),
+    mine: (query) => get('/api/teacher-questions/mine', query),
+    answer: (id, body) => post(`/api/teacher-questions/${id}/answer`, body),
+    close: (id) => post(`/api/teacher-questions/${id}/close`),
+  },
   notifications: {
     list: (query) => get('/api/notifications', query),
     readAll: () => post('/api/notifications/read-all'),
@@ -294,6 +309,7 @@ export const api = {
     review: (id, body) => post(`/api/short-scripts/${id}/review`, body),
     dismiss: (id, reason) => post(`/api/short-scripts/${id}/dismiss`, { reason }),
     restore: (id) => post(`/api/short-scripts/${id}/restore`),
+    voiceover: (id, body, { signal } = {}) => request('POST', `/api/short-scripts/${id}/voiceover`, { body, signal }),
   },
   shorts: {
     wall: (query) => get('/api/shorts/wall', query),

@@ -10,7 +10,7 @@ const { badRequest, conflict, notFound } = require('../utils/appError');
 const { assertObjectId, sameId } = require('../utils/objectId');
 const { toPublicUser } = require('../utils/publicUser');
 const { encodeCursor, decodeCursor, beforeCursorFilter, clampLimit } = require('../utils/cursor');
-const { createUserByAdmin, hashPassword, assertValidPassword } = require('./auth.service');
+const { createUserByAdmin, hashPassword, assertValidPassword, revokeTokens } = require('./auth.service');
 const { presentVideo } = require('./video.service');
 
 function escapeRegex(value) {
@@ -68,6 +68,8 @@ async function updateUser(admin, userId, body = {}) {
   if (body.isActive !== undefined) {
     const active = body.isActive === true || body.isActive === 'true';
     if (self && !active) throw conflict('CANNOT_MODIFY_SELF', '不能停用自己的帳號');
+    // Reactivating an account must not bring back the sessions it had before.
+    if (user.isActive !== false && !active) revokeTokens(user);
     user.isActive = active;
   }
   if (body.dailyAskLimitOverride !== undefined) {
@@ -84,6 +86,7 @@ async function updateUser(admin, userId, body = {}) {
     assertValidPassword(body.password);
     user.passwordHash = await hashPassword(body.password);
     user.passwordReset = null;
+    revokeTokens(user);
   }
   await user.save();
   if (!user.isActive && user.lineUserId) {

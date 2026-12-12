@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
-import { updateSessionUser } from '../lib/session.js';
+import { clearSession, getSession, setSession, updateSessionUser } from '../lib/session.js';
+import { navigate } from '../lib/router.jsx';
 import { useAsync, useDocumentTitle } from '../lib/hooks.js';
 import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS, formatDateTime, ROLE_LABELS } from '../lib/format.js';
 import { useAvatarUrl } from '../components/Layout.jsx';
-import { Avatar, Badge, Button, Card, Empty, Field, PageHeader, useToast } from '../components/ui.jsx';
+import { Avatar, Badge, Button, Card, Empty, Field, PageHeader, useConfirm, useToast } from '../components/ui.jsx';
 
 export function ProfilePage({ user }) {
   useDocumentTitle('個人設定');
   const avatarUrl = useAvatarUrl(user);
   const toast = useToast();
+  const confirm = useConfirm();
   const [profile, setProfile] = useState({ name: user.name, email: user.email, currentPassword: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [busy, setBusy] = useState(null);
@@ -41,12 +43,34 @@ export function ProfilePage({ user }) {
     if (passwords.newPassword !== passwords.confirm) return setErrors({ password: '兩次輸入的新密碼不一致' });
     setBusy('password');
     try {
-      await api.auth.changePassword({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword });
+      const result = await api.auth.changePassword({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword });
+      // The old token no longer works anywhere; this device continues with the new one.
+      if (result?.token) setSession({ token: result.token, user: getSession()?.user || user });
       setPasswords({ currentPassword: '', newPassword: '', confirm: '' });
-      toast('密碼已變更');
+      toast('密碼已變更，其他裝置上的登入已失效');
     } catch (e) {
       setErrors({ password: e.message });
     } finally {
+      setBusy(null);
+    }
+  };
+
+  const logoutEverywhere = async () => {
+    const ok = await confirm({
+      title: '登出所有裝置',
+      message: '手機、其他電腦和這台裝置都會被登出，之後需要重新登入。懷疑帳號被別人使用時，也請一併變更密碼。',
+      confirmText: '全部登出',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy('logout-all');
+    try {
+      await api.auth.logoutAll();
+      const admin = user.role === 'admin';
+      clearSession();
+      navigate(admin ? '/admin/login' : '/login', { replace: true });
+    } catch (e) {
+      toast(e.message, 'critical');
       setBusy(null);
     }
   };
@@ -116,12 +140,23 @@ export function ProfilePage({ user }) {
                 {(id) => <input id={id} className="input" type="password" autoComplete="new-password" required value={passwords.confirm} onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })} />}
               </Field>
               {errors.password ? <p className="form-error">{errors.password}</p> : null}
+              <p className="muted small">變更後，其他裝置上的登入會失效，這台裝置維持登入。</p>
               <div>
                 <Button variant="primary" type="submit" loading={busy === 'password'}>
                   變更密碼
                 </Button>
               </div>
             </form>
+          </Card>
+          <Card title="登入中的裝置">
+            <div className="stack">
+              <p className="muted small">在別人的電腦登入後忘了登出，或懷疑帳號被別人使用時，可以讓所有裝置（包含這台）全部登出。</p>
+              <div>
+                <Button variant="danger" icon="logout" loading={busy === 'logout-all'} onClick={logoutEverywhere}>
+                  登出所有裝置
+                </Button>
+              </div>
+            </div>
           </Card>
         </div>
         <Card title="我的問題回報">

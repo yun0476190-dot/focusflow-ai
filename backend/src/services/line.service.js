@@ -9,6 +9,7 @@ const { ROLES, LINE_CONVERSATION_STATES, QUESTION_SOURCES } = require('../consta
 const { AppError, badRequest, forbidden, notFound } = require('../utils/appError');
 const { isObjectId } = require('../utils/objectId');
 const { truncate } = require('../utils/textEncoding');
+const { markdownToPlainText } = require('../utils/markdownText');
 const logger = require('../utils/logger');
 const { loadCourse, canAccessCourse, listAccessibleCourseIdsForStudent } = require('./courseAccess.service');
 const { getAskQuota } = require('./askLimits.service');
@@ -202,8 +203,19 @@ async function handleBind(event, lineUserId, token, messageCourseId) {
   await promptCourseSelection(event.replyToken, userDoc, `綁定成功！${userDoc.name} 你好 👋\n請選擇要提問的課程：`);
 }
 
+/** 老師回答過相似的問題: sending one gets the teacher's answer, which is free. */
+function relatedLines(faqs = []) {
+  if (!faqs.length) return [];
+  return ['', '💡 老師回答過相似的問題（點下方按鈕或傳送題目，看老師的回答不扣次數）：', ...faqs.map((faq) => `• ${faq.question}`)];
+}
+const relatedQuickReplies = (faqs = []) =>
+  faqs.slice(0, 3).map((faq) => ({ type: 'action', action: { type: 'message', label: truncate(faq.question, 20), text: faq.question.slice(0, 300) } }));
+
 function formatAnswer(result) {
-  const lines = [result.answer];
+  const lines = [];
+  if (result.answerSource === 'teacher') lines.push('👩‍🏫 老師認證的回答：');
+  lines.push(markdownToPlainText(result.answer));
+  if (result.noAnswer) lines.push('', `想問老師的話，可到網站的 AI 助教按「問老師」：${env.publicAppUrl}`);
   if (result.citations?.length) {
     lines.push('', '📺 參考影片片段：');
     result.citations.forEach((c, i) => {
@@ -212,7 +224,10 @@ function formatAnswer(result) {
     });
     if (result.citations.some((c) => !c.youtubeVideoId)) lines.push(`（其他片段請到網站觀看：${env.publicAppUrl}）`);
   }
-  if (result.quota && !result.quota.unlimited) lines.push('', `今日剩餘提問：${result.quota.remaining} 次`);
+  lines.push(...relatedLines(result.relatedFaqs));
+  if (result.quota && !result.quota.unlimited) {
+    lines.push('', `今日剩餘提問：${result.quota.remaining} 次${result.answerSource === 'teacher' ? '（老師認證的回答不扣次數）' : ''}`);
+  }
   return lines.join('\n');
 }
 
@@ -238,11 +253,13 @@ async function handleQuestion(event, userDoc, text) {
       { role: 'model', content: truncate(result.answer, 800) },
     ].slice(-MAX_HISTORY_MESSAGES);
     await User.updateOne({ _id: userDoc._id }, { $set: { lineConversationHistory: nextHistory } });
-    await line.reply(event.replyToken, line.textMessage(formatAnswer(result)));
+    await line.reply(event.replyToken, line.textMessage(formatAnswer(result), relatedQuickReplies(result.relatedFaqs)));
   } catch (error) {
     const message = error instanceof AppError ? error.message : 'AI 助教暫時無法回答，請稍後再試。';
     if (!(error instanceof AppError)) logger.error('line_question_failed', { error: error.message });
-    await line.reply(event.replyToken, line.textMessage(message));
+    // Out of questions: teacher answers to similar questions are still free.
+    const related = error.code === 'DAILY_ASK_LIMIT_REACHED' ? error.details?.relatedFaqs || [] : [];
+    await line.reply(event.replyToken, line.textMessage([message, ...relatedLines(related)].join('\n'), relatedQuickReplies(related)));
   }
 }
 

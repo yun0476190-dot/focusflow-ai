@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api } from '../../lib/api.js';
+import { Markdown } from '../../components/Markdown.jsx';
 import { useAsync, useDocumentTitle, useInterval, usePublicConfig } from '../../lib/hooks.js';
 import { Link, navigate, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import {
@@ -15,7 +16,8 @@ import {
 import { Icon } from '../../components/Icons.jsx';
 import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, Meter, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
 import { CourseFormFields, useTeachers } from './Courses.jsx';
-import { AnnouncementsTab, JoinCodeCard, RatingsTab, TranscriptEditor } from './CourseExtras.jsx';
+import { forgetSandbox } from '../../lib/sandbox.js';
+import { AnnouncementsTab, JoinCodeCard, RatingsTab, StudentQuestionsTab, TranscriptEditor } from './CourseExtras.jsx';
 
 const SOURCE_LABELS = { upload: '上傳', youtube: 'YouTube', external_url: '外部網址' };
 const isBusy = (v) => ['queued', 'processing'].includes(v.processing?.status);
@@ -712,12 +714,108 @@ function StudentsTab({ course, onCourseChanged }) {
 
 /* ------------------------------------------------------------------ FAQ */
 
+/** One wording per line; the server drops blanks, repeats and the question itself. */
+const aliasLines = (text) =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+const FAQ_STATES = [
+  [false, '公開', '列在學生的「常見問題」，學生問到這題（換個說法也算）時 AI 助教直接回覆這個答案。'],
+  [true, '撤下', '學生的「常見問題」看不到這題，AI 助教也不會用它回答；答案和其他問法都會保留，之後改回「公開」就恢復。'],
+];
+
+/** Rewrite an answer (cached or certified); saving marks it teacher-certified. */
+function FaqEditModal({ courseId, faq, onClose, onSaved }) {
+  const creating = !faq.id;
+  const [question, setQuestion] = useState(faq.question || '');
+  const [answer, setAnswer] = useState(faq.answer || '');
+  const [aliases, setAliases] = useState((faq.aliases || []).join('\n'));
+  // 撤下 / 恢復 is part of editing: only a certified answer has the 狀態 field.
+  const [withdrawn, setWithdrawn] = useState(Boolean(faq.withdrawn));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const toast = useToast();
+  const statusLabel = useId();
+  const save = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { answer: answer.trim(), aliases: aliasLines(aliases) };
+      if (creating) await api.courses.createFaq(courseId, { question: question.trim(), ...body });
+      else await api.courses.updateFaq(courseId, faq.id, faq.certified ? { ...body, withdrawn } : body);
+      const changed = faq.certified && withdrawn !== Boolean(faq.withdrawn);
+      toast(!changed ? '已儲存為老師認證答案' : withdrawn ? '已撤下，學生看不到這題了' : '已恢復公開，學生又看得到這題了');
+      onSaved();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      wide
+      title={creating ? '新增老師認證答案' : faq.certified ? '修改老師認證答案' : '改寫並認證答案'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" type="submit" form="faq-edit-form" loading={busy}>
+            儲存
+          </Button>
+        </>
+      }
+    >
+      <form id="faq-edit-form" className="stack" onSubmit={save}>
+        <Field label="問題" required hint={creating ? '學生問同一題時（換個說法也算，例如「期中考範圍是什麼」也會找到「期中考考哪些範圍？」），AI 助教直接回覆你的答案' : null}>
+          {(id) => <input id={id} className="input" maxLength={500} required readOnly={!creating} value={question} onChange={(e) => setQuestion(e.target.value)} />}
+        </Field>
+        {faq.certified ? (
+          <div className="field">
+            <label id={statusLabel}>狀態</label>
+            <div className="segmented" role="radiogroup" aria-labelledby={statusLabel}>
+              {FAQ_STATES.map(([value, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={withdrawn === value} className={withdrawn === value ? 'active' : ''} onClick={() => setWithdrawn(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="field-hint">{FAQ_STATES.find(([value]) => value === withdrawn)[2]}</div>
+          </div>
+        ) : null}
+        <Field label="其他問法（選填）" hint="一行一個，最多 10 個。用在說法差很多、但其實是同一題的時候，例如「期中考會考到第幾講？」">
+          {(id) => <textarea id={id} className="input" rows={3} value={aliases} onChange={(e) => setAliases(e.target.value)} />}
+        </Field>
+        <Field label="答案" required hint="支援 Markdown（條列、粗體、程式碼區塊）">
+          {(id) => <textarea id={id} className="input" rows={8} maxLength={4000} required value={answer} onChange={(e) => setAnswer(e.target.value)} />}
+        </Field>
+        {error ? <p className="form-error">{error}</p> : null}
+      </form>
+    </Modal>
+  );
+}
+
 function FaqTab({ courseId }) {
   const faqs = useAsync(() => api.courses.faqs(courseId), [courseId]);
+  const [editing, setEditing] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
+  const remove = async (faq) => {
+    if (!(await confirm({ title: '刪除答案', message: `刪除「${faq.question}」的${faq.certified ? '老師認證答案' : '快取'}？`, danger: true, confirmText: '刪除' }))) return;
+    try {
+      await api.courses.deleteFaq(courseId, faq.id);
+      toast('已刪除');
+      faqs.reload({ silent: true });
+    } catch (e) {
+      toast(e.message, 'critical');
+    }
+  };
   const clear = async () => {
-    if (!(await confirm({ title: '清除 FAQ 快取', message: '清除後相同問題會重新檢索並產生回答。確定清除？', confirmText: '清除' }))) return;
+    if (!(await confirm({ title: '清除 FAQ 快取', message: '清除後相同問題會重新檢索並產生回答（老師認證答案會保留）。確定清除？', confirmText: '清除' }))) return;
     try {
       const result = await api.courses.clearFaqs(courseId);
       toast(`已清除 ${result.deleted ?? ''} 筆`.trim());
@@ -728,33 +826,68 @@ function FaqTab({ courseId }) {
   };
   return (
     <Card
-      title="常見問題快取"
-      subtitle="完全相同或語意極相近（≥0.95）的問題直接回覆快取答案；影片更新時會自動清除"
+      title="常見問題與老師認證答案"
+      subtitle="老師認證答案：學生問到同一題（換個說法、或符合「其他問法」也算）時直接回覆，不扣學生的 AI 次數，也會列在學生課程頁的「常見問題」；會一直保留，優先於 AI 的回答；不想用了可以在「修改」把狀態改成「撤下」（答案保留，改回「公開」就恢復）。AI 產生的快取只回覆完全相同或語意極相近的問題，影片更新時自動清除。"
       actions={
-        faqs.data?.length ? (
-          <Button variant="danger" size="sm" icon="trash" onClick={clear}>
-            全部清除
+        <div className="row">
+          <Button size="sm" icon="plus" onClick={() => setEditing({})}>
+            新增老師答案
           </Button>
-        ) : null
+          {faqs.data?.some((f) => !f.certified) ? (
+            <Button variant="danger" size="sm" icon="trash" onClick={clear}>
+              清除快取
+            </Button>
+          ) : null}
+        </div>
       }
     >
+      {editing ? (
+        <FaqEditModal
+          courseId={courseId}
+          faq={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            faqs.reload({ silent: true });
+          }}
+        />
+      ) : null}
       <ErrorBox error={faqs.error} onRetry={faqs.reload} />
       {faqs.loading ? (
         <Spinner />
       ) : !faqs.data?.length ? (
-        <Empty icon="chat" title="目前沒有快取" />
+        <Empty icon="chat" title="目前沒有快取或老師答案">
+          可以先把常被問、但影片沒講的事（考試範圍、作業規定）寫成老師答案。
+        </Empty>
       ) : (
         <ul className="faq-list">
           {faqs.data.map((faq) => (
             <li key={faq.id}>
               <details>
                 <summary>
+                  {faq.certified ? <Badge tone={faq.withdrawn ? 'warning' : 'good'} label={faq.withdrawn ? '已撤下' : '老師認證'} /> : null}
                   <span className="faq-q">{faq.question}</span>
+                  {faq.aliases?.length ? <span className="muted small">另有 {faq.aliases.length} 個問法</span> : null}
                   <span className="muted small">命中 {faq.hitCount} 次</span>
                   {!faq.current ? <Badge tone="warning" label="設定已變更，將不再使用" /> : null}
                 </summary>
-                <p className="prewrap">{faq.answer}</p>
-                <p className="muted small">最後回答 {formatDateTime(faq.lastAnsweredAt)}</p>
+                {faq.aliases?.length ? <p className="muted small">其他問法：{faq.aliases.join('、')}</p> : null}
+                <Markdown className="answer-md" text={faq.answer} />
+                <div className="row spread">
+                  <p className="muted small">
+                    {faq.withdrawn
+                      ? `撤下於 ${formatDateTime(faq.withdrawnAt)}，學生看不到，AI 助教也不會用`
+                      : faq.certified
+                        ? `認證於 ${formatDateTime(faq.certifiedAt)}`
+                        : `最後回答 ${formatDateTime(faq.lastAnsweredAt)}`}
+                  </p>
+                  <div className="row">
+                    <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(faq)}>
+                      {faq.certified ? '修改' : '改寫並認證'}
+                    </Button>
+                    <Button size="sm" variant="ghost" icon="trash" onClick={() => remove(faq)} aria-label={`刪除 ${faq.question}`} title="刪除" />
+                  </div>
+                </div>
               </details>
             </li>
           ))}
@@ -822,6 +955,8 @@ function SettingsTab({ course, onSaved, isAdmin, listPath }) {
           </div>
         </form>
       </Card>
+      <AiSettingsCard course={course} onSaved={onSaved} />
+      <SandboxSettingsCard course={course} onSaved={onSaved} />
       <Card title="危險區域">
         <div className="row spread">
           <p className="muted">刪除課程與其所有影片。處理中的影片需等待完成後才能刪除。</p>
@@ -834,6 +969,148 @@ function SettingsTab({ course, onSaved, isAdmin, listPath }) {
   );
 }
 
+function AiSettingsCard({ course, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const toggle = async (event) => {
+    const aiGeneralAnswers = event.target.checked;
+    setBusy(true);
+    try {
+      await api.courses.update(course.id, { aiGeneralAnswers });
+      toast(aiGeneralAnswers ? '已開啟：影片沒講的課程問題也會回答' : '已關閉：只根據影片內容回答');
+      onSaved();
+    } catch (e) {
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="AI 助教">
+      <label className="check">
+        <input type="checkbox" checked={course.aiGeneralAnswers !== false} disabled={busy} onChange={toggle} />
+        <span>
+          影片沒講、但屬於這門課的問題，AI 可以用一般知識回答
+          <span className="muted small block">回答開頭會註明「課程影片沒有提到」，並標示「一般知識」。關閉後只根據影片內容回答；與課程無關或課務問題（考試、作業）一律不回答，學生可以按「問老師」轉給你。</span>
+        </span>
+      </label>
+    </Card>
+  );
+}
+
+const SAMPLE_SETUP = [
+  'CREATE TABLE 學生 (',
+  '  學號 TEXT PRIMARY KEY,',
+  '  姓名 TEXT NOT NULL,',
+  '  系所 TEXT',
+  ');',
+  "INSERT INTO 學生 VALUES ('S001', '王小明', '資工系'), ('S002', '李小華', '資管系');",
+].join('\n');
+
+/** 程式練習: the sample database students and the AI's answers run SQL on, and Python. */
+function SandboxSettingsCard({ course, onSaved }) {
+  const stored = useAsync(() => api.courses.sandbox(course.id), [course.id]);
+  const [form, setForm] = useState(null);
+  const [check, setCheck] = useState(null); // { tables } | { error }
+  const [busy, setBusy] = useState(null); // 'check' | 'save'
+  const toast = useToast();
+
+  useEffect(() => {
+    if (stored.data && !form) setForm({ sqlEnabled: stored.data.sqlEnabled, pythonEnabled: stored.data.pythonEnabled, sqlSetup: stored.data.sqlSetup || '' });
+  }, [stored.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (stored.loading || !form) return <Card title="程式練習">{stored.error ? <ErrorBox error={stored.error} onRetry={stored.reload} /> : <Spinner />}</Card>;
+
+  const set = (patch) => {
+    setForm((current) => ({ ...current, ...patch }));
+    if (patch.sqlSetup !== undefined) setCheck(null);
+  };
+  const runCheck = async () => {
+    setBusy('check');
+    try {
+      setCheck(await api.courses.checkSandbox(course.id, form.sqlSetup));
+    } catch (e) {
+      setCheck({ error: e.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const save = async () => {
+    setBusy('save');
+    try {
+      await api.courses.update(course.id, { sandbox: form });
+      forgetSandbox(course.id);
+      toast('程式練習設定已儲存');
+      stored.reload({ silent: true });
+      onSaved();
+    } catch (e) {
+      if (e.code === 'SANDBOX_SETUP_FAILED') setCheck({ error: e.message });
+      toast(e.message, 'critical');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card title="程式練習" subtitle="學生在課程頁的「程式練習」直接執行程式；AI 助教回答裡的 SQL 也會在範例資料庫實際執行，結果附在回答下方。">
+      <div className="stack">
+        <label className="check">
+          <input type="checkbox" checked={form.sqlEnabled} onChange={(e) => set({ sqlEnabled: e.target.checked })} />
+          <span>
+            SQL 練習（SQLite）
+            <span className="muted small block">每位學生在自己的瀏覽器裡有一份範例資料庫，改壞了可以重設，不會影響別人。</span>
+          </span>
+        </label>
+        {form.sqlEnabled ? (
+          <Field label="範例資料庫（建立資料表與資料的 SQL）" hint="儲存前會實際執行一次；學生和 AI 都看得到資料表與欄位。">
+            {(id) => (
+              <textarea
+                id={id}
+                className="input mono"
+                rows={10}
+                spellCheck={false}
+                value={form.sqlSetup}
+                placeholder={SAMPLE_SETUP}
+                onChange={(e) => set({ sqlSetup: e.target.value })}
+              />
+            )}
+          </Field>
+        ) : null}
+        {form.sqlEnabled ? (
+          <div className="row">
+            <Button onClick={runCheck} loading={busy === 'check'} disabled={!form.sqlSetup.trim()}>
+              試跑 SQL
+            </Button>
+            {!form.sqlSetup.trim() ? (
+              <Button variant="ghost" onClick={() => set({ sqlSetup: SAMPLE_SETUP })}>
+                放入範例
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {check?.error ? <Alert tone="critical">{check.error}</Alert> : null}
+        {check?.tables ? (
+          <Alert tone="good">
+            可以執行：{check.tables.length ? check.tables.map((t) => `${t.name}（${t.columns.length} 欄、${t.rowCount} 筆）`).join('、') : '沒有建立資料表'}
+          </Alert>
+        ) : null}
+        <label className="check">
+          <input type="checkbox" checked={form.pythonEnabled} onChange={(e) => set({ pythonEnabled: e.target.checked })} />
+          <span>
+            Python 練習
+            <span className="muted small block">在學生的瀏覽器執行（第一次約下載 12 MB），只有標準函式庫。</span>
+          </span>
+        </label>
+        <div className="row">
+          <Button variant="primary" onClick={save} loading={busy === 'save'}>
+            儲存
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 /* ------------------------------------------------------------------ page */
 
 export function CourseManage({ courseId, user }) {
@@ -842,6 +1119,7 @@ export function CourseManage({ courseId, user }) {
   const course = useAsync(() => api.courses.get(courseId), [courseId]);
   const videos = useAsync(() => api.courses.videos(courseId), [courseId]);
   const tab = useQueryParam('tab') || 'videos';
+  const openQuestions = useAsync(() => api.courses.teacherQuestions(courseId, { status: 'open' }), [courseId]);
   useDocumentTitle(course.data?.title);
 
   if (course.loading) return <Spinner />;
@@ -884,9 +1162,10 @@ export function CourseManage({ courseId, user }) {
           { value: 'videos', label: '影片', icon: 'video', count: list.length },
           { value: 'upload', label: '上傳', icon: 'upload' },
           { value: 'students', label: '學生', icon: 'users', count: c.studentCount ?? undefined },
+          { value: 'questions', label: '學生提問', icon: 'chat', count: openQuestions.data?.open || undefined },
           { value: 'ratings', label: '回答評價', icon: 'thumbUp' },
           { value: 'announcements', label: '公告', icon: 'megaphone' },
-          { value: 'faq', label: 'FAQ 快取', icon: 'chat' },
+          { value: 'faq', label: '常見問題', icon: 'list' },
           { value: 'settings', label: '設定', icon: 'settings' },
         ]}
       />
@@ -898,6 +1177,7 @@ export function CourseManage({ courseId, user }) {
       {tab === 'videos' ? <VideosTab courseId={courseId} videos={videos} onChanged={() => videos.reload({ silent: true })} /> : null}
       {tab === 'upload' ? <UploadTab courseId={courseId} onChanged={() => videos.reload({ silent: true })} /> : null}
       {tab === 'students' ? <StudentsTab course={c} onCourseChanged={() => course.reload({ silent: true })} /> : null}
+      {tab === 'questions' ? <StudentQuestionsTab courseId={courseId} onChanged={() => openQuestions.reload({ silent: true })} /> : null}
       {tab === 'ratings' ? <RatingsTab courseId={courseId} videos={list} /> : null}
       {tab === 'announcements' ? <AnnouncementsTab course={c} /> : null}
       {tab === 'faq' ? <FaqTab courseId={courseId} /> : null}

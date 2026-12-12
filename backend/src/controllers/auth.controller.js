@@ -21,8 +21,12 @@ module.exports = {
     sendSuccess(res, await authService.login({ email, password, adminEntry: true }));
   }),
 
-  // JWTs are stateless; the client drops the token. Kept for a symmetric API.
+  // Signs out this device only: the client drops its token. /auth/logout-all ends every session.
   logout: (req, res) => sendSuccess(res, { loggedOut: true }),
+
+  logoutAll: asyncHandler(async (req, res) => {
+    sendSuccess(res, await authService.logoutEverywhere(req.user._id));
+  }),
 
   me: asyncHandler(async (req, res) => {
     sendSuccess(res, await authService.getMe(req.user._id));
@@ -35,8 +39,8 @@ module.exports = {
 
   changePassword: asyncHandler(async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
-    await authService.changePassword(req.user._id, { currentPassword, newPassword });
-    sendSuccess(res, { changed: true });
+    const { token } = await authService.changePassword(req.user._id, { currentPassword, newPassword });
+    sendSuccess(res, { changed: true, token });
   }),
 
   uploadAvatar: asyncHandler(async (req, res) => {

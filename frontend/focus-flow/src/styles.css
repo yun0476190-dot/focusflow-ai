@@ -863,6 +863,19 @@ input[type='file'].input {
 .card-actions {
   display: flex;
   gap: 8px;
+  /* A long subtitle wraps; the buttons keep their size instead of breaking into a column. */
+  flex-shrink: 0;
+}
+.card-head > div:first-child {
+  min-width: 0;
+}
+.segmented button {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .card-head {
+    flex-wrap: wrap;
+  }
 }
 .h2 {
   font-size: 1.25rem;
@@ -1395,6 +1408,12 @@ input[type='file'].input {
   border: 1.5px solid var(--border-strong);
   color: var(--muted);
 }
+.video-percent {
+  flex: none;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
 .video-check.done {
   background: var(--good);
   border-color: var(--good);
@@ -1438,6 +1457,14 @@ input[type='file'].input {
 }
 .study-video-title h2 {
   font-size: 1.2rem;
+}
+.resume-note {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 .transcript {
   background: var(--surface-1);
@@ -1585,6 +1612,9 @@ input[type='file'].input {
   color: var(--accent-ink);
   border-bottom-right-radius: 4px;
 }
+.msg-text.md {
+  white-space: normal;
+}
 .msg-ai .msg-text {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1600,6 +1630,51 @@ input[type='file'].input {
 .msg-note {
   font-size: 0.75rem;
   color: var(--muted);
+}
+.msg-badge {
+  align-self: flex-start;
+}
+.msg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.msg-foot > .link-btn {
+  padding-top: 4px;
+}
+.ask-teacher-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  color: var(--text-2);
+}
+.teacher-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--good);
+  border-radius: 8px;
+  background: rgba(10, 172, 35, 0.08);
+}
+.teacher-reply-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--good);
+}
+.teacher-reply .msg-text {
+  border: 0;
+  padding: 0;
+  background: none;
 }
 .msg-actions {
   display: flex;
@@ -1669,6 +1744,67 @@ input[type='file'].input {
     opacity: 1;
   }
 }
+.assistant-quota-cta {
+  margin: 0 14px 8px;
+}
+/* The assistant column is narrow: the text gets its own line, the buttons go under it. */
+.assistant-quota-cta > .small {
+  flex: 1 1 100%;
+}
+.ask-teacher {
+  padding: 12px 0;
+}
+.ask-teacher-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.ask-teacher-title {
+  margin: 22px 0 10px;
+  font-size: 0.95rem;
+}
+/* 常見問題 tab and "老師回答過相似的問題" */
+.common-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+}
+.common-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.common-search .icon {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.common-search .input {
+  padding-left: 32px;
+}
+.row.center {
+  justify-content: center;
+}
+.related-faqs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.related-faqs .chip {
+  max-width: 100%;
+  text-align: left;
+}
+.related-faqs .chip .icon {
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--good);
+}
+.assistant-quota-cta .related-faqs {
+  width: 100%;
+}
 .assistant-error {
   margin: 0 14px 8px;
   padding: 8px 10px;
@@ -1686,6 +1822,10 @@ input[type='file'].input {
 }
 .composer textarea {
   resize: none;
+  /* Grows with a pasted question (code, error messages) where supported; rows=2 elsewhere. */
+  field-sizing: content;
+  min-height: calc(2lh + 18px);
+  max-height: 40vh;
 }
 .composer-foot {
   display: flex;
@@ -1955,6 +2095,14 @@ input[type='file'].input {
   background: rgba(255, 122, 47, 0.9);
   color: var(--accent-ink);
 }
+/* No thumbnail (not on YouTube): the title fills the upper part, the play button sits below it. */
+.short-cover-text {
+  bottom: 34%;
+  line-height: 1.5;
+}
+.short-cover-text + .short-play {
+  top: 72%;
+}
 .short-error {
   display: grid;
   place-items: center;
@@ -2069,6 +2217,44 @@ input[type='file'].input {
 }
 .faq-list details p {
   margin-top: 8px;
+}
+.block {
+  display: block;
+  margin-top: 2px;
+}
+.tq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tq-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.tq-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tq-question {
+  font-weight: 600;
+}
+.tq-note {
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+.tq-ai summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.tq-ai .answer-md {
+  margin-top: 6px;
+  color: var(--text-2);
 }
 .topic {
   display: flex;
@@ -2586,4 +2772,406 @@ input[type='file'].input {
   .chart .mark {
     forced-color-adjust: none;
   }
+}
+
+/* Markdown (AI answers) ------------------------------------------------------------------ */
+.md {
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md .md-code,
+.md .md-table {
+  margin: 0 0 0.6em;
+}
+.md ul,
+.md ol {
+  padding-left: 1.4em;
+}
+/* The global reset removes list markers; answers need them back. */
+.md ul {
+  list-style: disc;
+}
+.md ul ul {
+  list-style: circle;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li::marker {
+  color: var(--accent);
+}
+.md li + li {
+  margin-top: 0.2em;
+}
+.md li > ul,
+.md li > ol {
+  margin: 0.2em 0 0;
+}
+.md .md-heading {
+  font-weight: 700;
+  margin-top: 0.8em;
+}
+.md .md-h1 {
+  font-size: 1.1em;
+}
+.md strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.md :not(pre) > code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+.md blockquote {
+  padding: 4px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0.8em 0;
+}
+.md-code {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  overflow: hidden;
+}
+.md-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px 3px 10px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.md-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.md-copy:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.md-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 4;
+}
+.md-table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.md th,
+.md td {
+  border: 1px solid var(--border);
+  padding: 5px 9px;
+  text-align: left;
+  vertical-align: top;
+}
+.md th {
+  background: var(--surface-3);
+  font-weight: 600;
+}
+.answer-md {
+  margin: 6px 0;
+}
+
+/* ------------------------------------------------------------------ code practice */
+.chip-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-3);
+}
+.md-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.md-run {
+  color: var(--accent);
+}
+.md-run:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.run-result {
+  border-top: 1px dashed var(--border);
+  padding: 8px 12px 10px;
+  font-size: 0.82rem;
+}
+.run-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.run-table {
+  overflow: auto;
+  max-height: 320px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.run-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.8rem;
+}
+.run-table th,
+.run-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.run-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.run-null {
+  color: var(--muted);
+  font-style: italic;
+}
+.run-note {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 0.78rem;
+}
+.run-output,
+.run-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-1);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
+.run-error,
+.run-stderr {
+  color: var(--critical);
+}
+.run-output + .run-error {
+  margin-top: 6px;
+}
+.run-value {
+  color: var(--info);
+}
+.practice {
+  padding: 12px 0;
+  /* The study page's middle column is ~470px next to the assistant; lay out by our own width. */
+  container-type: inline-size;
+}
+.practice-switch {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.practice-body {
+  display: grid;
+  gap: 14px;
+}
+.practice-body.with-schema {
+  grid-template-columns: minmax(150px, 210px) 1fr;
+}
+.practice-side h3 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+.practice-schema {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.practice-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.practice-pk {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.practice-main {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  align-content: start;
+}
+.practice-editor {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  tab-size: 4;
+}
+.practice-editor:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.practice-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.practice .run-result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+/* Narrow: schema above the editor, tables side by side, so the editor gets the full width. */
+@container (max-width: 640px) {
+  .practice-body.with-schema {
+    grid-template-columns: 1fr;
+  }
+  .practice-schema {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px 14px;
+  }
+}
+.alert-good {
+  background: rgba(10, 172, 35, 0.08);
+  border-color: rgba(10, 172, 35, 0.4);
+}
+.alert-good .icon {
+  color: var(--good);
+}
+.input.mono {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------------ short maker */
+.short-maker {
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.short-maker-stage .short-frame {
+  max-height: 70vh;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #141012;
+}
+.short-maker-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--critical);
+  animation: rec-blink 1s steps(2, start) infinite;
+}
+@keyframes rec-blink {
+  to {
+    visibility: hidden;
+  }
+}
+.mic-meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+}
+.mic-meter > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--good);
+  transition: width 80ms linear;
+}
+.short-maker-beats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+.short-maker-beats li.current {
+  color: var(--accent);
+  font-weight: 700;
+}
+.source-script {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.source-script details {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .short-maker {
+    grid-template-columns: 1fr;
+  }
+  .short-maker-stage .short-frame {
+    max-height: 55vh;
+  }
+}
+.field > .segmented {
+  align-self: flex-start;
+  margin-bottom: 0;
 }
