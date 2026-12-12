@@ -23,6 +23,21 @@ function AuthFrame({ title, subtitle, children, aside }) {
           FocusFlow <b>AI</b>
         </div>
         <h2>把課程影片變成隨問隨答的助教</h2>
+        <div className="hero-demo">
+          <p className="hero-demo-q">交易的 ACID 是什麼？</p>
+          <div className="hero-demo-a">
+            <span className="hero-demo-head">
+              <Icon name="sparkle" size={15} /> AI 助教
+              <span className="hero-demo-tag">影片內容</span>
+            </span>
+            <p>
+              ACID 是交易的四個特性：<b>原子性</b>、<b>一致性</b>、<b>隔離性</b>與<b>持久性</b>，確保交易要嘛全部完成、要嘛完全不做。
+            </p>
+            <span className="hero-demo-cite">
+              <Icon name="play" size={12} /> 第 3 講：索引與交易 <b>03:45</b>
+            </span>
+          </div>
+        </div>
         <ul className="auth-points">
           <li>
             <Icon name="sparkle" /> 依據課程逐字稿回答，附上影片時間點
@@ -38,6 +53,10 @@ function AuthFrame({ title, subtitle, children, aside }) {
       </section>
       <main className="auth-panel">
         <div className="auth-card">
+          <div className="auth-mobile-brand" aria-hidden="true">
+            <span className="brand-mark">F</span>
+            FocusFlow <b>AI</b>
+          </div>
           <h1>{title}</h1>
           {subtitle ? <p className="muted">{subtitle}</p> : null}
           {children}

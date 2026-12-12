@@ -6,6 +6,53 @@ import { formatDuration, formatRelative, QUESTION_STATUS_LABELS } from '../../li
 import { Badge, Button, Card, Empty, ErrorBox, Field, Meter, Modal, PageHeader, Spinner, StatTile, useToast } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icons.jsx';
 
+/**
+ * The course to offer under 繼續學習: the one asked about most recently (if not finished), else
+ * the furthest along that is not finished, else the first.
+ */
+export function pickContinueCourse(courses, recentQuestions = []) {
+  const open = courses.filter((c) => (c.progress || 0) < 100);
+  const recent = recentQuestions.map((q) => open.find((c) => c.id === q.courseId)).find(Boolean);
+  if (recent) return recent;
+  if (open.length) return open.reduce((best, c) => ((c.progress || 0) > (best.progress || 0) ? c : best), open[0]);
+  return courses[0] || null;
+}
+
+/** A stable cover color per course, so a course looks the same everywhere it appears. */
+const COVER_HUES = [16, 345, 205, 35, 275, 170];
+export function courseHue(key = '') {
+  let hash = 0;
+  for (const ch of String(key)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return COVER_HUES[hash % COVER_HUES.length];
+}
+
+function CourseCover({ course, size = 'md' }) {
+  const initial = [...(course.title || '課').trim()][0] || '課';
+  return (
+    <span className={`course-cover course-cover-${size}`} style={{ '--hue': courseHue(course.id || course.title) }} aria-hidden="true">
+      <span className="course-cover-initial">{initial}</span>
+    </span>
+  );
+}
+
+function ContinueCard({ course }) {
+  const started = (course.progress || 0) > 0;
+  return (
+    <Link to={`/courses/${course.id}`} className="continue-card">
+      <CourseCover course={course} size="lg" />
+      <div className="continue-body">
+        <span className="continue-kicker">{started ? '繼續學習' : '從這裡開始'}</span>
+        <strong className="continue-title">{course.title}</strong>
+        <Meter value={course.progress || 0} label={`${course.title} 進度`} />
+      </div>
+      <span className="btn btn-primary continue-cta">
+        {started ? '繼續上課' : '開始上課'}
+        <Icon name="arrowRight" size={17} />
+      </span>
+    </Link>
+  );
+}
+
 export function quotaText(quota) {
   if (!quota) return '—';
   if (quota.unlimited) return '不限';
@@ -17,6 +64,7 @@ export function StudentHome({ user }) {
   const stats = useAsync(() => api.stats.student(), []);
   const line = useAsync(() => api.line.status(), []);
   const data = stats.data;
+  const next = data ? pickContinueCourse(data.courses, data.recentQuestions) : null;
 
   return (
     <>
@@ -26,6 +74,7 @@ export function StudentHome({ user }) {
         <Spinner />
       ) : data ? (
         <>
+          {next ? <ContinueCard course={next} /> : null}
           <div className="stats-grid">
             <StatTile icon="book" label="修課數" value={data.courseCount} />
             <StatTile icon="chart" label="平均進度" value={`${data.averageProgress}%`} />
@@ -43,8 +92,12 @@ export function StudentHome({ user }) {
                   {data.courses.map((course) => (
                     <li key={course.id}>
                       <Link to={`/courses/${course.id}`} className="progress-item">
-                        <span className="progress-title">{course.title}</span>
-                        <Meter value={course.progress} label={`${course.title} 進度`} />
+                        <CourseCover course={course} size="sm" />
+                        <span className="progress-main">
+                          <span className="progress-title">{course.title}</span>
+                          <Meter value={course.progress} label={`${course.title} 進度`} />
+                        </span>
+                        <Icon name="chevronRight" size={16} className="progress-go" />
                       </Link>
                     </li>
                   ))}
@@ -191,17 +244,23 @@ export function StudentCourses() {
         <div className="course-grid">
           {(courses.data || []).map((course) => (
             <Link key={course.id} to={`/courses/${course.id}`} className="course-card">
-              <div className="course-card-top">
-                <span className="course-card-icon">
-                  <Icon name="book" size={22} />
-                </span>
-                <span className="muted small">{course.videoCount ?? 0} 支影片</span>
-              </div>
-              <h3>{course.title}</h3>
-              <p className="muted clamp-2">{course.description || '—'}</p>
-              <div className="course-card-foot">
-                <span className="muted small">{course.teacher?.name || ''}</span>
-                <Meter value={course.progress ?? 0} label="課程進度" />
+              <CourseCover course={course} />
+              <div className="course-card-body">
+                <div className="course-card-meta muted small">
+                  <span>{course.teacher?.name || ''}</span>
+                  <span>
+                    <Icon name="video" size={13} /> {course.videoCount ?? 0} 支影片
+                  </span>
+                </div>
+                <h3>{course.title}</h3>
+                <p className="muted clamp-2">{course.description || '—'}</p>
+                <div className="course-card-foot">
+                  <Meter value={course.progress ?? 0} label="課程進度" />
+                  <span className="course-card-cta">
+                    {(course.progress ?? 0) > 0 ? '繼續學習' : '開始學習'}
+                    <Icon name="arrowRight" size={15} />
+                  </span>
+                </div>
               </div>
             </Link>
           ))}

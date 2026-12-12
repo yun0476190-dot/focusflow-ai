@@ -5,7 +5,8 @@ import { FeedbackProvider } from '../src/components/ui.jsx';
 import { Markdown } from '../src/components/Markdown.jsx';
 import App from '../src/App.jsx';
 import { LineSimulator } from '../src/pages/student/LineSimulator.jsx';
-import { starterQuestions } from '../src/pages/student/CourseStudy.jsx';
+import { pickStartVideo, starterQuestions } from '../src/pages/student/CourseStudy.jsx';
+import { courseHue, pickContinueCourse } from '../src/pages/student/StudentHome.jsx';
 import { getSession, setSession } from '../src/lib/session.js';
 
 afterEach(() => {
@@ -205,5 +206,32 @@ describe('assistant starter questions', () => {
     expect(starterQuestions({ title: '第 3 講：索引與交易（ACID）' })).toEqual(['這門課的重點是什麼？', '第 3 講的重點是什麼？']);
     expect(starterQuestions({ title: '第二講 正規化' })[1]).toBe('第二講的重點是什麼？');
     expect(starterQuestions({ title: 'JOIN 合併查詢' })[1]).toBe('「JOIN 合併查詢」在講什麼？');
+  });
+});
+
+describe('picking up where the student left off', () => {
+  test('a course opens on the half-watched video, else the first unwatched one', () => {
+    const v = (id, watched, resumeSec = null) => ({ id, watched, resumeSec });
+    expect(pickStartVideo([v('a', true), v('b', false), v('c', false, 120)]).id).toBe('c');
+    expect(pickStartVideo([v('a', true), v('b', false), v('c', false)]).id).toBe('b');
+    expect(pickStartVideo([v('a', true), v('b', true)]).id).toBe('a');
+    expect(pickStartVideo([])).toBeNull();
+  });
+
+  test('繼續學習 offers the course asked about last, else the furthest unfinished one', () => {
+    const courses = [
+      { id: 'db', progress: 40 },
+      { id: 'py', progress: 70 },
+      { id: 'done', progress: 100 },
+    ];
+    expect(pickContinueCourse(courses, [{ courseId: 'done' }, { courseId: 'db' }]).id).toBe('db');
+    expect(pickContinueCourse(courses, []).id).toBe('py');
+    expect(pickContinueCourse([{ id: 'done', progress: 100 }]).id).toBe('done');
+    expect(pickContinueCourse([])).toBeNull();
+  });
+
+  test('a course keeps the same cover color', () => {
+    expect(courseHue('6b1d246da8fde4eef78daa24')).toBe(courseHue('6b1d246da8fde4eef78daa24'));
+    expect(typeof courseHue('')).toBe('number');
   });
 });

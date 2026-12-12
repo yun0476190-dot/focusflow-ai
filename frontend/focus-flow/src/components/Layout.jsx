@@ -263,6 +263,9 @@ export function Layout({ user, children }) {
           <button type="button" className="btn btn-ghost btn-icon menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="開啟選單">
             <Icon name="menu" />
           </button>
+          <Link to={user.role === 'admin' ? '/admin' : '/'} className="brand topbar-brand" aria-label="FocusFlow AI 首頁">
+            <span className="brand-mark" aria-hidden="true">F</span>
+          </Link>
           <div className="topbar-spacer" />
           {user.role === 'admin' ? <BroadcastButton /> : null}
           <IssueReportLauncher />

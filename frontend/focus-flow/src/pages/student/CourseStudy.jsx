@@ -24,6 +24,98 @@ function groupByWeek(videos) {
   return [...groups.entries()];
 }
 
+/**
+ * The lecture a student should land on when no ?video= is given: the first one left half-way,
+ * else the first one not yet watched, else the first. Order is the on-screen (week) order.
+ */
+export function pickStartVideo(ordered) {
+  return ordered.find((v) => !v.watched && v.resumeSec > 0) || ordered.find((v) => !v.watched) || ordered[0] || null;
+}
+
+function LectureList({ groups, selectedId, onSelect }) {
+  return (
+    <div className="lecture-list">
+      {groups.map(([week, items]) => (
+        <div key={String(week)} className="video-group">
+          <h3>{week ? `第 ${week} 週` : '其他'}</h3>
+          <ul>
+            {items.map((video) => (
+              <li key={video.id}>
+                <button type="button" className={`video-item${video.id === selectedId ? ' active' : ''}`} onClick={() => onSelect(video.id)} aria-current={video.id === selectedId ? 'true' : undefined}>
+                  <span className={`video-check${video.watched ? ' done' : ''}`} aria-label={video.watched ? '已看完' : '未看完'}>
+                    {video.watched ? <Icon name="check" size={13} /> : <Icon name="play" size={11} />}
+                  </span>
+                  <span className="video-item-title">{video.title}</span>
+                  {!video.watched && video.watchedPercent > 0 ? (
+                    <span className="video-percent" title={`已實際播放 ${video.watchedPercent}%，達 80% 算看完`}>
+                      {video.watchedPercent}%
+                    </span>
+                  ) : null}
+                  {video.durationSec ? <span className="muted small">{formatSeconds(video.durationSec)}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Title of the open lecture with previous / next and the course outline (collapsed by default). */
+function LectureBar({ ordered, groups, selected, onSelect, resumedFrom, onStartOver }) {
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const index = ordered.findIndex((v) => v.id === selected.id);
+  const prev = index > 0 ? ordered[index - 1] : null;
+  const next = index >= 0 && index < ordered.length - 1 ? ordered[index + 1] : null;
+  const go = (id) => {
+    setOutlineOpen(false);
+    onSelect(id);
+  };
+  return (
+    <div className="lecture">
+      <div className="lecture-bar">
+        <div className="lecture-bar-text">
+          <span className="lecture-kicker">
+            影片 {index + 1} / {ordered.length}
+            {selected.mounted ? '・引用自其他課程' : ''}
+          </span>
+          <h2>{selected.title}</h2>
+        </div>
+        <div className="lecture-bar-actions">
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!prev} onClick={() => go(prev.id)} title={prev ? `上一支：${prev.title}` : undefined} aria-label="上一支影片">
+            <Icon name="chevronLeft" size={15} />
+            <span className="hide-sm">上一支</span>
+          </button>
+          <button type="button" className={`btn btn-secondary btn-sm${outlineOpen ? ' is-on' : ''}`} aria-expanded={outlineOpen} aria-controls="lecture-outline" onClick={() => setOutlineOpen((v) => !v)}>
+            <Icon name="playlist" size={15} />
+            <span>課程目錄</span>
+            <Icon name="chevronDown" size={14} className="chev" />
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!next} onClick={() => go(next.id)} title={next ? `下一支：${next.title}` : undefined} aria-label="下一支影片">
+            <span className="hide-sm">下一支</span>
+            <Icon name="chevronRight" size={15} />
+          </button>
+        </div>
+      </div>
+      {resumedFrom ? (
+        <p className="resume-note small">
+          <Icon name="clock" size={13} />
+          從上次看到的 {formatSeconds(resumedFrom)} 繼續
+          <button type="button" className="link-btn" onClick={onStartOver}>
+            從頭播放
+          </button>
+        </p>
+      ) : null}
+      {outlineOpen ? (
+        <nav id="lecture-outline" className="video-list lecture-outline" aria-label="課程影片">
+          <LectureList groups={groups} selectedId={selected.id} onSelect={go} />
+        </nav>
+      ) : null}
+    </div>
+  );
+}
+
 function Transcript({ videoId, currentTime, onSeek }) {
   const transcript = useAsync(() => api.videos.transcript(videoId), [videoId]);
   const list = useRef(null);
@@ -368,7 +460,7 @@ export function starterQuestions(video) {
   return list;
 }
 
-function AssistantPanel({ courseId, video, onJump, maxLength, canAskTeacher, prefill, onAskTeacher, onOpenFaq }) {
+function AssistantPanel({ courseId, video, onJump, maxLength, canAskTeacher, prefill, onAskTeacher, onOpenFaq, onClose, panelRef }) {
   const conversations = useAsync(() => api.courses.conversations(courseId), [courseId]);
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -536,12 +628,15 @@ function AssistantPanel({ courseId, video, onJump, maxLength, canAskTeacher, pre
   const teacherCta = canAskTeacher && Boolean(onAskTeacher);
 
   return (
-    <section className="assistant" aria-label="AI 助教">
+    <section className="assistant" aria-label="AI 助教" id="assistant" ref={panelRef} tabIndex={-1}>
       <header className="assistant-head">
         <div className="assistant-title">
           <Icon name="sparkle" />
           <strong>AI 助教</strong>
-          <span className="muted small">今日剩餘 {quotaText(quota)}</span>
+          <span className="assistant-quota small" title="網站與 LINE 合併計算，台北時間午夜重置">
+            今日剩餘 {quotaText(quota)}
+          </span>
+          {onClose ? <Button size="sm" variant="ghost" icon="x" className="assistant-close" onClick={onClose} title="收起 AI 助教" aria-label="收起 AI 助教" /> : null}
         </div>
         <div className="assistant-convo">
           <select className="input input-sm" value={activeId || ''} onChange={(e) => setActiveId(e.target.value || null)} aria-label="選擇對話">
@@ -667,7 +762,23 @@ export function CourseStudy({ courseId, user }) {
   const [assistantPrefill, setAssistantPrefill] = useState(null);
   const [teacherPrefill, setTeacherPrefill] = useState(null);
   const [askVersion, setAskVersion] = useState(0);
+  // Narrow screens show the assistant as a bottom sheet; wide screens ignore this flag.
+  const [sheetOpen, setSheetOpen] = useState(false);
   const tabsRef = useRef(null);
+  const playerBox = useRef(null);
+  const assistantBox = useRef(null);
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    document.body.classList.add('sheet-open');
+    // Into the sheet for keyboard and screen-reader users, unless a prefill already focused the box.
+    if (!assistantBox.current?.contains(document.activeElement)) assistantBox.current?.focus({ preventScroll: true });
+    const onKey = (event) => event.key === 'Escape' && setSheetOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.classList.remove('sheet-open');
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [sheetOpen]);
   // A notification for this same course (?tab=announcements / ?tab=ask for a teacher's reply)
   // switches the open page too, with fresh data.
   useEffect(() => {
@@ -684,6 +795,7 @@ export function CourseStudy({ courseId, user }) {
   }, [tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
   // On narrow screens the tabs sit above the assistant: bring the tab into view.
   const showTab = (value) => {
+    setSheetOpen(false);
     setTab(value);
     setTimeout(() => tabsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0);
   };
@@ -710,14 +822,26 @@ export function CourseStudy({ courseId, user }) {
             canRun: (language) => (language === 'sql' && sandbox.sqlEnabled) || (language === 'python' && sandbox.pythonEnabled),
             run: (language, code) => runCode(courseId, language, code),
             openInPractice: (language, code) => {
+              setSheetOpen(false);
               setTab('practice');
+              setTimeout(() => tabsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0);
               setPracticeSeed({ language, code, nonce: Date.now() });
             },
           }
         : null,
     [hasPractice, sandbox.sqlEnabled, sandbox.pythonEnabled, courseId],
   );
-  const selected = list.find((v) => v.id === videoParam) || list[0] || null;
+  const groups = useMemo(() => groupByWeek(list), [list]);
+  const ordered = useMemo(() => groups.flatMap(([, items]) => items), [groups]);
+  // Without ?video= the page opens where the student left off (first unfinished video).
+  const startVideoId = useRef(null);
+  if (!startVideoId.current && ordered.length) startVideoId.current = pickStartVideo(ordered)?.id || null;
+  const selected = list.find((v) => v.id === videoParam) || list.find((v) => v.id === startVideoId.current) || ordered[0] || null;
+  // A question handed over from 程式練習 / 常見問題: ready to send in the assistant.
+  const askAi = (text) => {
+    setAssistantPrefill({ text, nonce: Date.now() });
+    if (window.matchMedia?.('(max-width: 980px)').matches) setSheetOpen(true);
+  };
   const isStudent = user.role === 'student';
   const faqCount = commonQuestions.data?.length || 0;
   // Students see the tab once the teacher has answers; teachers always (to preview it).
@@ -752,11 +876,15 @@ export function CourseStudy({ courseId, user }) {
       return;
     }
     setResumedFrom(null);
+    setSheetOpen(false);
     if (target.id !== selected?.id) {
       citationTarget.current = target.id;
       setQueryParam('video', target.id);
     }
-    setTimeout(() => trySeek(Math.floor(source.startSec || 0)), 50);
+    setTimeout(() => {
+      trySeek(Math.floor(source.startSec || 0));
+      playerBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 50);
   };
 
   // The resume note is a heads-up when the video opens; it goes once playback moves on.
@@ -788,81 +916,59 @@ export function CourseStudy({ courseId, user }) {
   if (course.loading || videos.loading) return <Spinner />;
 
   const watchedCount = list.filter((v) => v.watched).length;
+  const watchedPct = list.length ? Math.round((watchedCount / list.length) * 100) : 0;
   return (
-    <div className="study">
-      <header className="study-head">
-        <div>
-          <Link to="/courses" className="back-link">
-            ← 課程列表
-          </Link>
-          <h1>{course.data.title}</h1>
-        </div>
-        {isStudent && list.length ? (
-          <span className="muted" title="實際播放的部分涵蓋影片 80% 才算看完，拖曳進度條跳過的部分不算">
-            已看完 {watchedCount} / {list.length} 支影片
-          </span>
-        ) : null}
-      </header>
+    <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}`}>
       <ErrorBox error={videos.error} onRetry={videos.reload} />
       <div className="study-grid">
-        <aside className="video-list" aria-label="課程影片">
-          {list.length === 0 ? (
-            <Empty icon="video" title="尚無可觀看影片">老師上傳的影片處理完成後會出現在這裡。</Empty>
-          ) : (
-            groupByWeek(list).map(([week, items]) => (
-              <div key={String(week)} className="video-group">
-                <h3>{week ? `第 ${week} 週` : '其他'}</h3>
-                <ul>
-                  {items.map((video) => (
-                    <li key={video.id}>
-                      <button type="button" className={`video-item${video.id === selected?.id ? ' active' : ''}`} onClick={() => setQueryParam('video', video.id)} aria-current={video.id === selected?.id ? 'true' : undefined}>
-                        <span className={`video-check${video.watched ? ' done' : ''}`} aria-label={video.watched ? '已看完' : '未看完'}>
-                          {video.watched ? <Icon name="check" size={13} /> : <Icon name="play" size={11} />}
-                        </span>
-                        <span className="video-item-title">{video.title}</span>
-                        {!video.watched && video.watchedPercent > 0 ? (
-                          <span className="video-percent" title={`已實際播放 ${video.watchedPercent}%，達 80% 算看完`}>
-                            {video.watchedPercent}%
-                          </span>
-                        ) : null}
-                        {video.durationSec ? <span className="muted small">{formatSeconds(video.durationSec)}</span> : null}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
-          )}
-        </aside>
         <section className="study-main">
+          <header className="study-head">
+            <div className="study-head-text">
+              <Link to="/courses" className="back-link">
+                ← 課程列表
+              </Link>
+              <h1>{course.data.title}</h1>
+            </div>
+            {isStudent && list.length ? (
+              <div className="study-progress" title="實際播放的部分涵蓋影片 80% 才算看完，拖曳進度條跳過的部分不算">
+                <span className="small">
+                  已看完 <strong>{watchedCount}</strong> / {list.length} 支影片
+                </span>
+                <span className="meter-track" aria-hidden="true">
+                  <span className="meter-fill" style={{ width: `${watchedPct}%` }} />
+                </span>
+              </div>
+            ) : null}
+          </header>
           {selected ? (
             <>
               {/* startAt is read once, when the player mounts for this video (key): a video opened
                   by a citation starts there instead of at the resume point. */}
-              <VideoPlayer
-                key={selected.id}
-                ref={player}
-                video={selected}
-                startAt={citationTarget.current === selected.id ? null : selected.resumeSec ?? null}
-                onReport={onReport}
-                onTime={setCurrentTime}
-              />
-              <div className="study-video-title">
-                <h2>{selected.title}</h2>
-                {selected.mounted ? <span className="muted small">（引用自其他課程）</span> : null}
-                {resumedFrom ? (
-                  <span className="resume-note small">
-                    <Icon name="clock" size={13} />
-                    從上次看到的 {formatSeconds(resumedFrom)} 繼續
-                    <button type="button" className="link-btn" onClick={startOver}>
-                      從頭播放
-                    </button>
-                  </span>
-                ) : null}
+              <div className="player-anchor" ref={playerBox}>
+                <VideoPlayer
+                  key={selected.id}
+                  ref={player}
+                  video={selected}
+                  startAt={citationTarget.current === selected.id ? null : selected.resumeSec ?? null}
+                  onReport={onReport}
+                  onTime={setCurrentTime}
+                />
               </div>
+              <LectureBar
+                ordered={ordered}
+                groups={groups}
+                selected={selected}
+                onSelect={(id) => setQueryParam('video', id)}
+                resumedFrom={resumedFrom}
+                onStartOver={startOver}
+              />
             </>
           ) : (
-            <Empty icon="video" title="請選擇影片" />
+            <div className="card">
+              <Empty icon="video" title="尚無可觀看影片">
+                老師上傳的影片處理完成後會出現在這裡；在那之前仍可向右側的 AI 助教提問。
+              </Empty>
+            </div>
           )}
           <div className="tabs" role="tablist" ref={tabsRef}>
             {[
@@ -893,13 +999,13 @@ export function CourseStudy({ courseId, user }) {
               sandbox={sandbox}
               seed={practiceSeed}
               maxQuestionLength={config?.maxQuestionLength || 500}
-              onAskAi={(text) => setAssistantPrefill({ text, nonce: Date.now() })}
+              onAskAi={askAi}
             />
           ) : tab === 'faq' && showFaq ? (
             <CommonQuestions
               courseId={courseId}
               state={commonQuestions}
-              onAskAi={(text) => setAssistantPrefill({ text, nonce: Date.now() })}
+              onAskAi={askAi}
               onAskTeacher={isStudent ? openAskTeacher : null}
             />
           ) : tab === 'ask' && isStudent ? (
@@ -918,9 +1024,17 @@ export function CourseStudy({ courseId, user }) {
             prefill={assistantPrefill}
             onAskTeacher={openAskTeacher}
             onOpenFaq={faqCount ? () => showTab('faq') : null}
+            onClose={() => setSheetOpen(false)}
+            panelRef={assistantBox}
           />
         </CodeRunContext.Provider>
       </div>
+      {/* Narrow screens: the assistant is a bottom sheet opened from this button. */}
+      <div className="assistant-scrim" onClick={() => setSheetOpen(false)} aria-hidden="true" />
+      <button type="button" className="assistant-fab" onClick={() => setSheetOpen(true)} aria-controls="assistant" aria-expanded={sheetOpen}>
+        <Icon name="sparkle" size={18} />
+        問 AI 助教
+      </button>
     </div>
   );
 }

@@ -110,6 +110,11 @@ const paths = {
   thumbUp: <path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7" />,
   thumbDown: <path d="M7 13V4H4v9zM7 13l4 8a2 2 0 0 0 2-2v-4h5.5a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 17.3 4H7" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M4 20h16" />,
+  chevronLeft: <path d="M15 5l-7 7 7 7" />,
+  chevronRight: <path d="M9 5l7 7-7 7" />,
+  chevronDown: <path d="M5 9l7 7 7-7" />,
+  arrowRight: <path d="M4 12h15M13 6l6 6-6 6" />,
+  playlist: <path d="M4 6h11M4 11h11M4 16h7M15 14v6l5-3z" />,
   key: (
     <>
       <circle cx="8" cy="15" r="4" />

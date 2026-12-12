@@ -127,7 +127,7 @@ function VideosTab({ courseId, videos, onChanged }) {
   return (
     <>
       <div className="table-wrap card">
-        <table className="table">
+        <table className="table table-stack">
           <thead>
             <tr>
               <th>週次</th>
@@ -141,8 +141,8 @@ function VideosTab({ courseId, videos, onChanged }) {
           <tbody>
             {list.map((video) => (
               <tr key={video.id}>
-                <td className="muted">{video.week ? `W${video.week}${video.lesson ? `-${video.lesson}` : ''}` : '—'}</td>
-                <td>
+                <td className="muted" data-label="週次">{video.week ? `W${video.week}${video.lesson ? `-${video.lesson}` : ''}` : '—'}</td>
+                <td className="stack-primary">
                   <strong>{video.title}</strong>
                   <div className="muted small">
                     {SOURCE_LABELS[video.sourceType] || video.sourceType}
@@ -151,13 +151,13 @@ function VideosTab({ courseId, videos, onChanged }) {
                     {video.mounted ? ' · 掛載自其他課程' : ''}
                   </div>
                 </td>
-                <td>
+                <td data-label="處理狀態">
                   <Badge status={video.processing.status} label={PROCESSING_LABELS[video.processing.status]} />
                   {video.processing.status === 'failed' && video.processing.errorMessage ? <div className="small text-critical">{video.processing.errorMessage}</div> : null}
                   {video.processing.status === 'processing' && video.processing.startedAt ? <div className="muted small">開始於 {formatRelative(video.processing.startedAt)}</div> : null}
                 </td>
-                <td className="muted">{video.durationSec ? formatSeconds(video.durationSec) : '—'}</td>
-                <td>
+                <td className="muted" data-label="長度">{video.durationSec ? formatSeconds(video.durationSec) : '—'}</td>
+                <td data-label="YouTube">
                   {video.youtubeVideoId ? (
                     <a className="link" href={`https://www.youtube.com/watch?v=${video.youtubeVideoId}`} target="_blank" rel="noreferrer">
                       已上傳
