@@ -1,7 +1,7 @@
 'use strict';
 
 const mongoose = require('mongoose');
-const { VIDEO_SOURCE_TYPES, VIDEO_PROCESSING_STATUSES, YOUTUBE_UPLOAD_STATUSES } = require('../constants/enums');
+const { VIDEO_SOURCE_TYPES, VIDEO_PROCESSING_STATUSES, YOUTUBE_UPLOAD_STATUSES, OUTLINE_SOURCES } = require('../constants/enums');
 
 const { Schema } = mongoose;
 
@@ -35,6 +35,19 @@ const youtubeUploadSchema = new Schema(
   { _id: false },
 );
 
+const outlineSchema = new Schema(
+  {
+    summary: { type: [{ type: String, trim: true, maxlength: 300 }], default: [] },
+    chapters: {
+      type: [new Schema({ startSec: { type: Number, required: true, min: 0 }, title: { type: String, required: true, trim: true, maxlength: 80 } }, { _id: false })],
+      default: [],
+    },
+    source: { type: String, enum: Object.values(OUTLINE_SOURCES), required: true },
+    generatedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const videoSchema = new Schema(
   {
     courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true, index: true },
@@ -59,6 +72,8 @@ const videoSchema = new Schema(
     uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     processing: { type: processingSchema, required: true },
     youtubeUpload: { type: youtubeUploadSchema, default: null },
+    // Chapters and key points shown next to the player (videoOutline.service). null = not built yet.
+    outline: { type: outlineSchema, default: null },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true },

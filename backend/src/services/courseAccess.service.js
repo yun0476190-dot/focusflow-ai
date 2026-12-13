@@ -46,6 +46,24 @@ function assertCanManageCourse(user, course) {
   if (!canManageCourse(user, course)) throw forbidden('COURSE_MANAGE_DENIED', '只有課程教師或管理員可以管理此課程');
 }
 
+/** A course plus the access check every course page feature starts with. */
+async function loadAccessibleCourse(user, courseId) {
+  const course = await loadCourse(courseId);
+  if (course.deletedAt) throw notFound('COURSE_NOT_FOUND', '找不到課程');
+  await assertCanAccessCourse(user, course);
+  return course;
+}
+
+/** A live video of this course: its own or one mounted into it. */
+async function loadCourseVideo(course, videoId) {
+  const Video = require('../models/video.model');
+  const id = assertObjectId(String(videoId), 'videoId');
+  const video = await Video.findOne({ _id: id, deletedAt: null });
+  const inCourse = video && (sameId(video.courseId, course._id) || (course.videoIds || []).some((v) => sameId(v, id)));
+  if (!inCourse) throw notFound('VIDEO_NOT_IN_COURSE', '這支影片不在此課程中');
+  return video;
+}
+
 /** Course ids a student may read: active enrollments of published courses. */
 async function listAccessibleCourseIdsForStudent(studentId) {
   const enrollments = await Enrollment.find({ studentId, status: ENROLLMENT_STATUSES.ACTIVE }).select('courseId').lean();
@@ -70,5 +88,7 @@ module.exports = {
   assertCanAccessCourse,
   canManageCourse,
   assertCanManageCourse,
+  loadAccessibleCourse,
+  loadCourseVideo,
   listAccessibleCourseIdsForStudent,
 };

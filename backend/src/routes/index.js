@@ -20,6 +20,7 @@ const misc = require('../controllers/misc.controller');
 const admin = require('../controllers/admin.controller');
 const shorts = require('../controllers/shorts.controller');
 const teacherQuestions = require('../controllers/teacherQuestion.controller');
+const learning = require('../controllers/learning.controller');
 
 const { ADMIN, TEACHER, STUDENT } = ROLES;
 const staff = authorizeRoles(TEACHER, ADMIN);
@@ -158,6 +159,38 @@ router.post('/teacher-questions', teacherQuestions.create);
 router.get('/teacher-questions/mine', teacherQuestions.mine);
 router.post('/teacher-questions/:teacherQuestionId/answer', staff, teacherQuestions.answer);
 router.post('/teacher-questions/:teacherQuestionId/close', staff, teacherQuestions.close);
+
+/* quizzes: teachers write and publish, students answer */
+router.get('/courses/:courseId/quizzes', learning.listQuizzes);
+router.post('/courses/:courseId/quizzes', staff, learning.createQuiz);
+router.post('/courses/:courseId/quizzes/generate', staff, learning.generateQuiz);
+router.get('/quizzes/:quizId', learning.getQuiz);
+router.patch('/quizzes/:quizId', staff, learning.updateQuiz);
+router.delete('/quizzes/:quizId', staff, learning.deleteQuiz);
+router.post('/quizzes/:quizId/publish', staff, learning.publishQuiz);
+router.post('/quizzes/:quizId/close', staff, learning.closeQuiz);
+router.post('/quizzes/:quizId/attempts', learning.submitQuiz);
+router.get('/quizzes/:quizId/results', staff, learning.quizResults);
+
+/* notes at lecture moments (private to their author) */
+router.get('/courses/:courseId/notes', learning.listNotes);
+router.post('/courses/:courseId/notes', learning.createNote);
+router.patch('/notes/:noteId', learning.updateNote);
+router.delete('/notes/:noteId', learning.deleteNote);
+
+/* lecture chapters and key points */
+router.get('/videos/:videoId/outline', learning.getOutline);
+router.put('/videos/:videoId/outline', staff, learning.updateOutline);
+router.post('/videos/:videoId/outline/regenerate', staff, learning.regenerateOutline);
+
+/* discussion board */
+router.get('/courses/:courseId/discussions', learning.listThreads);
+router.post('/courses/:courseId/discussions', learning.createThread);
+router.get('/discussions/:threadId', learning.getThread);
+router.delete('/discussions/:threadId', learning.deleteThread);
+router.put('/discussions/:threadId/pin', staff, learning.pinThread);
+router.post('/discussions/:threadId/replies', learning.createReply);
+router.delete('/discussions/:threadId/replies/:replyId', learning.deleteReply);
 
 /* focus timer / check-in */
 const focus = require('../controllers/focus.controller');

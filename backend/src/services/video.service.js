@@ -9,6 +9,9 @@ const VideoSegmentParent = require('../models/videoSegmentParent.model');
 const VideoSegmentVideo = require('../models/videoSegmentVideo.model');
 const Clip = require('../models/clip.model');
 const Notification = require('../models/notification.model');
+const VideoNote = require('../models/videoNote.model');
+const Quiz = require('../models/quiz.model');
+const { DiscussionThread } = require('../models/discussion.models');
 const { VIDEO_SOURCE_TYPES, VIDEO_PROCESSING_STATUSES, ROLES } = require('../constants/enums');
 const { AppError, badRequest, conflict, notFound, forbidden } = require('../utils/appError');
 const { sendFileWithRange, mimeTypeOf } = require('../utils/rangeStream');
@@ -263,8 +266,8 @@ async function createUploadedVideo(user, courseId, file, body = {}, subtitleFile
 
 /**
  * A YouTube link (or any direct http(s) media URL) becomes a video the pipeline downloads.
- * With a .srt/.vtt subtitle the pipeline imports it instead and never downloads the media,
- * which is the only way to process links on hosts without yt-dlp / Whisper.
+ * With a .srt/.vtt subtitle the pipeline imports it instead and never downloads the media;
+ * without one it transcribes with Whisper, or with Gemini on hosts without it (STT_ENGINE).
  */
 async function createLinkedVideo(user, courseId, body = {}, subtitleFile = null) {
   try {
@@ -351,8 +354,11 @@ async function retryProcessing(user, videoId) {
   if (video.processing?.status !== S.FAILED) {
     throw conflict('VIDEO_PROCESSING_TRANSITION_INVALID', '只有處理失敗的影片可以重試', { from: video.processing?.status, to: S.QUEUED });
   }
-  // A retry replaces the transcript: drop the old (possibly partial) segments first.
+  // A retry replaces the transcript: drop the old (possibly partial) segments first, and the
+  // outline built from them.
   await VideoSegment.deleteMany({ videoId: String(video._id) });
+  video.outline = null;
+  await Video.updateOne({ _id: video._id }, { $set: { outline: null } });
   const updated = await videoProcessing.requeueFailedVideo(video);
   return presentVideo(updated);
 }
@@ -430,6 +436,15 @@ async function purgeVideo(video, { privatize = true } = {}) {
     Clip.deleteMany({ videoId: video._id }),
     Notification.deleteMany({ videoId: video._id }),
     Course.updateMany({ videoIds: video._id }, { $pull: { videoIds: video._id } }),
+    VideoNote.deleteMany({ videoId: video._id }),
+    // Quizzes and discussions outlive the video; they just stop pointing at it.
+    Quiz.updateMany({ videoId: video._id }, { $set: { videoId: null } }),
+    Quiz.updateMany(
+      { 'questions.videoId': video._id },
+      { $set: { 'questions.$[q].videoId': null, 'questions.$[q].startSec': null } },
+      { arrayFilters: [{ 'q.videoId': video._id }] },
+    ),
+    DiscussionThread.updateMany({ videoId: video._id }, { $set: { videoId: null, atSec: null } }),
   ]);
   await Promise.all([removeFileQuietly(video.filePath), removeFileQuietly(video.audioPath), removeFileQuietly(video.subtitlePath)]);
   const youtubePrivatized = privatize ? await youtubeUpload.privatizeVideoOnDelete(video) : false;

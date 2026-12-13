@@ -128,6 +128,38 @@ module.exports = [
   ['GET', '/api/teacher-questions/mine', 'Teacher questions', 'user', '我問老師的問題（直接提問與從 AI 回答轉來的）與老師的回覆（?courseId=）'],
   ['POST', '/api/teacher-questions/{teacherQuestionId}/answer', 'Teacher questions', 'staff', '回覆學生（通知學生；certify=true 時同時存成老師認證答案）', { answer: '期中考範圍是第 1–4 講。', certify: true }],
   ['POST', '/api/teacher-questions/{teacherQuestionId}/close', 'Teacher questions', 'staff', '不需回覆（不通知學生）'],
+
+  // quizzes
+  ['GET', '/api/courses/{courseId}/quizzes', 'Quizzes', 'user', '課程測驗列表。教師看到全部（含草稿）與作答統計（以每位學生第一次作答計算平均）；學生只看到發布中／已關閉的測驗與自己的最高分、作答次數'],
+  ['POST', '/api/courses/{courseId}/quizzes', 'Quizzes', 'staff', '手動建立測驗草稿（questions 可先留空）', { title: '第一講隨堂測驗', videoId: '665f0c0f2a8b4c3d2e1f0a9c', questions: [{ prompt: '外來鍵的主要作用是？', options: ['加快查詢', '維持參考完整性', '壓縮資料', '建立索引'], answerIndex: 1, explanation: '外來鍵讓資料庫檢查參考的值確實存在。', videoId: '665f0c0f2a8b4c3d2e1f0a9c', startSec: 95 }] }],
+  ['POST', '/api/courses/{courseId}/quizzes/generate', 'Quizzes', 'staff', 'AI 依一支影片的逐字稿出單選題，建立成草稿（count 1–10，預設 5；選項順序會打亂）。沒有語言模型時回 503 QUIZ_AI_NOT_CONFIGURED', { videoId: '665f0c0f2a8b4c3d2e1f0a9c', count: 5 }],
+  ['GET', '/api/quizzes/{quizId}', 'Quizzes', 'user', '一份測驗。教師含答案與解析；學生不含答案，但附自己的作答紀錄與最近一次的答案卷（review）'],
+  ['PATCH', '/api/quizzes/{quizId}', 'Quizzes', 'staff', '修改名稱、影片或題目（questions 整份取代；已有學生作答時不能改題目，回 409 QUIZ_HAS_ATTEMPTS）', { title: '第一講小考' }],
+  ['DELETE', '/api/quizzes/{quizId}', 'Quizzes', 'staff', '刪除測驗與所有作答紀錄'],
+  ['POST', '/api/quizzes/{quizId}/publish', 'Quizzes', 'staff', '發布（課程需已發布、至少一題）；第一次發布時通知修課學生'],
+  ['POST', '/api/quizzes/{quizId}/close', 'Quizzes', 'staff', '關閉：學生不能再作答，仍可看到自己的答案卷'],
+  ['POST', '/api/quizzes/{quizId}/attempts', 'Quizzes', 'user', '交卷並批改：answers 依題目順序的選項索引（或 { questionId: 選項 }），必須全部作答。回傳分數、正解、解析與出處時間點。學生的作答會保存並可重考；教師預覽時只批改不保存（saved: false）', { answers: [1, 0, 3, 2, 1] }],
+  ['GET', '/api/quizzes/{quizId}/results', 'Quizzes', 'staff', '作答結果：每題答對率與各選項人數、每位學生第一次／最高分與作答次數（以第一次作答計算答對率）'],
+
+  // notes
+  ['GET', '/api/courses/{courseId}/notes', 'Notes', 'user', '自己在這門課的影片筆記（?videoId= 只看一支影片），依影片與時間排序'],
+  ['POST', '/api/courses/{courseId}/notes', 'Notes', 'user', '在影片的某個時間點記筆記（text 可空白，當作書籤；≤1000 字）', { videoId: '665f0c0f2a8b4c3d2e1f0a9c', atSec: 125.5, text: 'ACID 的 I 是隔離性' }],
+  ['PATCH', '/api/notes/{noteId}', 'Notes', 'user', '修改自己的筆記（text / atSec）', { text: '隔離性：交易彼此看不到中間狀態' }],
+  ['DELETE', '/api/notes/{noteId}', 'Notes', 'user', '刪除自己的筆記'],
+
+  // lecture outline
+  ['GET', '/api/videos/{videoId}/outline', 'Videos', 'user', '影片的章節（startSec + title）與重點（summary）。影片處理完成後自動整理：有語言模型時由 AI 整理，否則從逐字稿擷取；尚未整理過的影片在第一次開啟時整理。處理中的影片回 null'],
+  ['PUT', '/api/videos/{videoId}/outline', 'Videos', 'staff', '教師自訂章節與重點（整份取代；startSec 可用秒數或 "MM:SS"）', { summary: ['外來鍵維持參考完整性'], chapters: [{ startSec: 0, title: '開場' }, { startSec: '05:30', title: '外來鍵' }] }],
+  ['POST', '/api/videos/{videoId}/outline/regenerate', 'Videos', 'staff', '重新整理章節與重點（取代教師自訂的版本）'],
+
+  // discussions
+  ['GET', '/api/courses/{courseId}/discussions', 'Discussions', 'user', '課程討論區（置頂優先、依最後活動時間排序，每頁 30 則；?q= 搜尋標題與內容，?videoId=，?page=）'],
+  ['POST', '/api/courses/{courseId}/discussions', 'Discussions', 'user', '發起討論（可附影片 videoId 與秒數 atSec；每人每天 20 則）；通知授課教師', { title: '3NF 的例子看不懂', body: '為什麼課程表還要再拆一次？', videoId: '665f0c0f2a8b4c3d2e1f0a9c', atSec: 192 }],
+  ['GET', '/api/discussions/{threadId}', 'Discussions', 'user', '一則討論與全部回覆'],
+  ['DELETE', '/api/discussions/{threadId}', 'Discussions', 'user', '刪除討論與其回覆（作者本人或課程教師）'],
+  ['PUT', '/api/discussions/{threadId}/pin', 'Discussions', 'staff', '置頂或取消置頂', { pinned: true }],
+  ['POST', '/api/discussions/{threadId}/replies', 'Discussions', 'user', '回覆（每人每天 100 則）；通知討論的作者', { body: '因為課程名稱只依賴課程代碼，不依賴整個主鍵。' }],
+  ['DELETE', '/api/discussions/{threadId}/replies/{replyId}', 'Discussions', 'user', '刪除回覆（作者本人或課程教師）'],
   ['GET', '/api/notifications', 'Notifications', 'user', '通知（cursor 分頁，含未讀數）'],
   ['POST', '/api/notifications/read-all', 'Notifications', 'user', '全部標為已讀'],
   ['POST', '/api/notifications/{notificationId}/read', 'Notifications', 'user', '標為已讀'],

@@ -1,9 +1,10 @@
 # FocusFlow AI - one container: Express API + built React SPA + subtitle-only AI pipeline.
 # Used by render.yaml (Render free web service); works on any Docker host.
 #
-# Speech recognition (faster-whisper, ~1 GB with models) and yt-dlp are deliberately not
-# installed: they do not fit a free instance. Videos are processed from an attached
-# .srt / .vtt subtitle instead. For Whisper, deploy on a server (see README, "部署").
+# faster-whisper (~1 GB with models), yt-dlp and ffmpeg are deliberately not installed: they
+# do not fit a free instance. A video without an attached .srt / .vtt subtitle is sent to
+# Gemini for its transcript instead (STT_Whisper/src/gemini_transcribe.py, needs only
+# requests and GEMINI_API_KEY). For Whisper, deploy on a server (see README, "部署").
 
 FROM node:24-bookworm-slim AS frontend
 WORKDIR /app/frontend/focus-flow

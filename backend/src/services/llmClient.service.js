@@ -81,7 +81,7 @@ async function generateWithGemini(options) {
     if (remaining < 1500) break;
     const startedAt = Date.now();
     try {
-      const result = await generateWithGeminiModel(model, options, Math.min(remaining, env.answer.attemptTimeoutMs));
+      const result = await generateWithGeminiModel(model, options, Math.min(remaining, options.attemptTimeoutMs || env.answer.attemptTimeoutMs));
       if (attempts.length) result.attempts = attempts;
       return result;
     } catch (error) {
@@ -163,8 +163,8 @@ async function generateWithOpenAI({ system, messages, json, temperature, timeout
  * One call to the configured chat model. messages: [{ role: 'user'|'assistant', content }].
  * Throws AppError 5xx/429 on provider problems; never returns an empty text.
  */
-async function generate({ system, messages, json = false, schema = null, temperature = env.answer.temperature, timeoutMs = env.answer.timeoutMs }) {
-  const options = { system, messages, json, schema, temperature, timeoutMs };
+async function generate({ system, messages, json = false, schema = null, temperature = env.answer.temperature, timeoutMs = env.answer.timeoutMs, attemptTimeoutMs = null }) {
+  const options = { system, messages, json, schema, temperature, timeoutMs, attemptTimeoutMs };
   if (env.answer.provider === 'gemini') return generateWithGemini(options);
   if (env.answer.provider === 'openai') return generateWithOpenAI(options);
   throw new AppError(503, 'ANSWER_PROVIDER_NOT_CONFIGURED', '目前沒有設定可用的語言模型');

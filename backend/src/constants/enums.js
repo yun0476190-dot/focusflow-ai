@@ -58,7 +58,16 @@ const NOTIFICATION_SOURCES = Object.freeze({
   STUDENT_QUESTION: 'student_question',
   TEACHER_REPLY: 'teacher_reply',
   STUDY_REMINDER: 'study_reminder',
+  QUIZ_PUBLISHED: 'quiz_published',
+  DISCUSSION_THREAD: 'discussion_thread',
+  DISCUSSION_REPLY: 'discussion_reply',
 });
+
+/** A course quiz: drafted (by hand or by AI from a transcript), published to students, then closed. */
+const QUIZ_STATUSES = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published', CLOSED: 'closed' });
+
+/** Where a lecture's chapters and key points came from. */
+const OUTLINE_SOURCES = Object.freeze({ AI: 'ai', EXTRACTIVE: 'extractive', TEACHER: 'teacher' });
 
 /** What checks a student in for the day: a finished focus session, a video watched to 80 %, a question to the AI. */
 const CHECK_IN_REASONS = Object.freeze({ FOCUS: 'focus', VIDEO: 'video', QUESTION: 'question' });
@@ -126,6 +135,8 @@ module.exports = {
   TEACHER_QUESTION_STATUSES,
   USAGE_EVENTS,
   NOTIFICATION_SOURCES,
+  QUIZ_STATUSES,
+  OUTLINE_SOURCES,
   CHECK_IN_REASONS,
   ANSWER_RATINGS,
   SHORT_SCRIPT_STATUSES,

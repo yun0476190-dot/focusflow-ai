@@ -113,8 +113,28 @@ const paths = {
   chevronLeft: <path d="M15 5l-7 7 7 7" />,
   chevronRight: <path d="M9 5l7 7-7 7" />,
   chevronDown: <path d="M5 9l7 7 7-7" />,
+  chevronUp: <path d="M19 15l-7-7-7 7" />,
   arrowRight: <path d="M4 12h15M13 6l6 6-6 6" />,
   playlist: <path d="M4 6h11M4 11h11M4 16h7M15 14v6l5-3z" />,
+  quiz: (
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14.5 8.5H17M14.5 14.5H17" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M5 3h10l4 4v14H5z" />
+      <path d="M15 3v4h4M8.5 12h7M8.5 16h5" />
+    </>
+  ),
+  pin: <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />,
+  forum: (
+    <>
+      <path d="M3 4h12v9H8l-5 4z" />
+      <path d="M18 8h3v11l-4-3h-6v-3" />
+    </>
+  ),
   key: (
     <>
       <circle cx="8" cy="15" r="4" />

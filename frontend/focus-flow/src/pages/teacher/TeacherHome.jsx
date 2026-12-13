@@ -117,6 +117,45 @@ function CourseDetail({ courseId }) {
           )}
         </Card>
       </div>
+      {d.quizzes?.length ? (
+        <Card
+          title="測驗成績"
+          subtitle="以每位學生第一次作答計算平均"
+          actions={
+            <Link to={`/courses/${courseId}?tab=quizzes`} className="btn btn-ghost btn-sm">
+              管理測驗
+            </Link>
+          }
+        >
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>測驗</th>
+                  <th className="num">作答人數</th>
+                  <th>平均分數</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.quizzes.map((q) => (
+                  <tr key={q.id}>
+                    <td>
+                      <strong>{q.title}</strong>
+                      <div className="muted small">
+                        {q.questionCount} 題{q.status === 'closed' ? '・已關閉' : ''}
+                      </div>
+                    </td>
+                    <td className="num">
+                      {q.studentCount} / {d.studentCount}
+                    </td>
+                    <td className="cell-meter">{q.studentCount ? <Meter value={q.averagePercent} label={`${q.title} 平均分數`} /> : <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
       <Card title="學生學習狀況">
         {d.students.length === 0 ? (
           <Empty icon="users" title="尚無修課學生" />

@@ -159,13 +159,14 @@ async function getTeacherStats(user, { courseId } = {}) {
     const course = await loadCourse(courseId);
     assertCanManageCourse(user, course);
     const match = { courseId: course._id };
-    const [questions, hot, cited, watch, students, videos] = await Promise.all([
+    const [questions, hot, cited, watch, students, videos, quizzes] = await Promise.all([
       questionSummary(match),
       hotQuestions(match),
       citedVideos(course._id),
       watchSummary(match),
       courseStudentTable(course._id),
       Video.aggregate([{ $match: { courseId: course._id, deletedAt: null } }, { $group: { _id: '$processing.status', count: { $sum: 1 } } }]),
+      require('./quiz.service').courseQuizSummary(course._id),
     ]);
     return {
       course: { id: String(course._id), title: course.title, status: course.status },
@@ -177,6 +178,7 @@ async function getTeacherStats(user, { courseId } = {}) {
       citedVideos: cited,
       watch,
       students,
+      quizzes,
     };
   }
   const courses = await Course.find(isAdmin(user) ? {} : { teacherId: user._id }).select('title status').lean();

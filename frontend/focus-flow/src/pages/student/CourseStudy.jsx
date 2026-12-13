@@ -13,6 +13,10 @@ import { quotaText } from './StudentHome.jsx';
 import { CodePractice } from './CodePractice.jsx';
 import { AskTeacher } from './AskTeacher.jsx';
 import { CommonQuestions } from './CommonQuestions.jsx';
+import { LectureOutline } from './LectureOutline.jsx';
+import { NotesPanel } from './NotesPanel.jsx';
+import { QuizPanel } from './QuizPanel.jsx';
+import { DiscussionBoard } from './DiscussionBoard.jsx';
 
 function groupByWeek(videos) {
   const groups = new Map();
@@ -28,6 +32,9 @@ function groupByWeek(videos) {
  * The lecture a student should land on when no ?video= is given: the first one left half-way,
  * else the first one not yet watched, else the first. Order is the on-screen (week) order.
  */
+/** Tabs a link can open (?tab=…), e.g. from a notification. */
+const LINKED_TABS = ['announcements', 'practice', 'ask', 'faq', 'outline', 'notes', 'quiz', 'discuss'];
+
 export function pickStartVideo(ordered) {
   return ordered.find((v) => !v.watched && v.resumeSec > 0) || ordered.find((v) => !v.watched) || ordered[0] || null;
 }
@@ -754,10 +761,11 @@ export function CourseStudy({ courseId, user }) {
   const config = usePublicConfig();
   const announcements = useAsync(() => api.courses.announcements(courseId), [courseId]);
   const commonQuestions = useAsync(() => api.courses.commonQuestions(courseId), [courseId]);
+  const quizzes = useAsync(() => api.quizzes.list(courseId), [courseId]);
   const videoParam = useQueryParam('video');
   const tabParam = useQueryParam('tab');
   const [currentTime, setCurrentTime] = useState(0);
-  const [tab, setTab] = useState(['announcements', 'practice', 'ask', 'faq'].includes(tabParam) ? tabParam : 'transcript');
+  const [tab, setTab] = useState(LINKED_TABS.includes(tabParam) ? tabParam : 'transcript');
   const [practiceSeed, setPracticeSeed] = useState(null);
   const [assistantPrefill, setAssistantPrefill] = useState(null);
   const [teacherPrefill, setTeacherPrefill] = useState(null);
@@ -791,6 +799,11 @@ export function CourseStudy({ courseId, user }) {
     } else if (tabParam === 'faq') {
       setTab('faq');
       commonQuestions.reload({ silent: true });
+    } else if (tabParam === 'quiz') {
+      setTab('quiz');
+      quizzes.reload({ silent: true });
+    } else if (LINKED_TABS.includes(tabParam)) {
+      setTab(tabParam);
     }
   }, [tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
   // On narrow screens the tabs sit above the assistant: bring the tab into view.
@@ -931,14 +944,26 @@ export function CourseStudy({ courseId, user }) {
 
   const watchedCount = list.filter((v) => v.watched).length;
   const watchedPct = list.length ? Math.round((watchedCount / list.length) * 100) : 0;
+  // Quizzes a student has not taken yet (counted on the tab, offered under the lecture).
+  const openQuizzes = (quizzes.data || []).filter((q) => q.status === 'published' && !q.mine);
+  const lectureQuiz = isStudent && selected ? openQuizzes.find((q) => q.videoId === selected.id) : null;
+  const showQuizTab = !isStudent || (quizzes.data || []).length > 0 || tab === 'quiz';
   const studyTabs = [
     ['transcript', '逐字稿'],
+    ['outline', '章節重點'],
+    ['notes', '筆記'],
+    ...(showQuizTab ? [['quiz', '測驗', isStudent ? openQuizzes.length : 0]] : []),
+    ['discuss', '討論區'],
     ['announcements', '課程公告', announcements.data?.length],
     ['about', '課程介紹'],
     ...(hasPractice ? [['practice', '程式練習']] : []),
     ...(showFaq ? [['faq', '常見問題', faqCount]] : []),
     ...(isStudent ? [['ask', '問老師']] : []),
   ];
+  const openQuiz = (quizId) => {
+    setQueryParam('quiz', quizId);
+    showTab('quiz');
+  };
   const focusTab = studyTabs.some(([value]) => value === tab) ? tab : 'transcript';
   return (
     <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}`}>
@@ -985,6 +1010,17 @@ export function CourseStudy({ courseId, user }) {
                 resumedFrom={resumedFrom}
                 onStartOver={startOver}
               />
+              {lectureQuiz ? (
+                <div className="lecture-quiz">
+                  <Icon name="quiz" size={16} />
+                  <span className="grow">
+                    這一講有隨堂測驗：<strong>{lectureQuiz.title}</strong>（{lectureQuiz.questionCount} 題）
+                  </span>
+                  <Button size="sm" variant="primary" onClick={() => openQuiz(lectureQuiz.id)}>
+                    開始作答
+                  </Button>
+                </div>
+              ) : null}
             </>
           ) : (
             <div className="card">
@@ -1007,6 +1043,25 @@ export function CourseStudy({ courseId, user }) {
             ) : (
               <p className="muted pad">選擇影片後會顯示逐字稿。</p>
             )
+          ) : tab === 'outline' ? (
+            selected ? (
+              <LectureOutline videoId={selected.id} currentTime={currentTime} onSeek={(sec) => trySeek(sec)} />
+            ) : (
+              <p className="muted pad">選擇影片後會顯示章節與重點。</p>
+            )
+          ) : tab === 'notes' ? (
+            <NotesPanel
+              courseId={courseId}
+              courseTitle={course.data.title}
+              video={selected}
+              videoOrder={ordered.map((v) => v.id)}
+              currentTime={currentTime}
+              onJump={jumpTo}
+            />
+          ) : tab === 'quiz' && showQuizTab ? (
+            <QuizPanel state={quizzes} isStudent={isStudent} onJump={jumpTo} />
+          ) : tab === 'discuss' ? (
+            <DiscussionBoard courseId={courseId} video={selected} currentTime={currentTime} onJump={jumpTo} />
           ) : tab === 'announcements' ? (
             <Announcements state={announcements} />
           ) : tab === 'practice' && hasPractice ? (

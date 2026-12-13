@@ -55,6 +55,8 @@ async function startVideoProcessing(videoId) {
 async function runCompletionSideEffects(video) {
   await clearFaqsForVideoCourses(video);
   await fanoutVideoCompletedNotifications(video);
+  // Chapters and key points (required lazily: videoOutline.service depends on video.service).
+  require('./videoOutline.service').scheduleOutline(video);
   if (youtubeUpload.shouldAutoUpload(video)) {
     youtubeUpload.scheduleAutoUpload(video._id);
   }

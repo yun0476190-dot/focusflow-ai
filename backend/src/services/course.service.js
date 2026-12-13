@@ -27,6 +27,9 @@ const {
 } = require('./courseAccess.service');
 const { purgeCourseAnnouncements } = require('./announcement.service');
 const { purgeCourseTeacherQuestions } = require('./teacherQuestion.service');
+const { purgeCourseQuizzes } = require('./quiz.service');
+const { purgeCourseDiscussions } = require('./discussion.service');
+const VideoNote = require('../models/videoNote.model');
 const { collectScopedVideos } = require('./bridgeScope.service');
 const { clearLineScopeForCourse } = require('./enrollment.service');
 const { presentVideo, purgeVideo } = require('./video.service');
@@ -277,6 +280,11 @@ async function deleteCourse(user, courseId) {
   await clearLineScopeForCourse(course._id);
   const announcementsDeleted = await purgeCourseAnnouncements(course._id);
   const teacherQuestionsDeleted = await purgeCourseTeacherQuestions(course._id);
+  const [quizzesDeleted, discussionsDeleted, notes] = await Promise.all([
+    purgeCourseQuizzes(course._id),
+    purgeCourseDiscussions(course._id),
+    VideoNote.deleteMany({ courseId: course._id }),
+  ]);
   await Course.deleteOne({ _id: course._id });
   return {
     id: String(course._id),
@@ -291,6 +299,9 @@ async function deleteCourse(user, courseId) {
     shortAssetsArchived: assets.modifiedCount,
     announcementsDeleted,
     teacherQuestionsDeleted,
+    quizzesDeleted,
+    discussionsDeleted,
+    notesDeleted: notes.deletedCount,
   };
 }
 

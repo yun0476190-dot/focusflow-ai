@@ -4,12 +4,16 @@
     python src/main.py --video-id <id> --course-id <id> --youtube-url https://youtu.be/...
     python src/main.py ... --transcript-file subtitles.srt     # skip Whisper, import subtitles
 
+Speech engine (STT_ENGINE): faster-whisper when installed, otherwise Gemini (GEMINI_API_KEY),
+which needs neither yt-dlp nor ffmpeg: see gemini_transcribe.py.
+
 Exit codes: 0 done | 1 failed | 2 bad arguments | 3 speech engine / ffmpeg unavailable.
 Stages are checkpointed in work/<videoId>/ so a rerun resumes where it stopped.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -62,6 +66,33 @@ def log(message: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
 
+NO_ENGINE_MESSAGE = "沒有可用的語音辨識：請設定 GEMINI_API_KEY 由 Gemini 產生逐字稿，或安裝 faster-whisper，或新增影片時附上字幕檔"
+
+
+def is_youtube(url: str | None) -> bool:
+    return (urlparse(url or "").hostname or "").lower() in YOUTUBE_HOSTS
+
+
+def whisper_installed() -> bool:
+    return importlib.util.find_spec("faster_whisper") is not None
+
+
+def speech_engine(settings: Settings) -> str:
+    """'whisper' or 'gemini' for STT_ENGINE auto | whisper | gemini; raises when none can run."""
+    choice = settings.stt_engine
+    if choice not in {"auto", "whisper", "gemini"}:
+        raise EngineUnavailable(f"STT_ENGINE 只能是 auto、whisper 或 gemini（目前是 {choice}）")
+    if choice == "gemini" and not settings.gemini_api_key:
+        raise EngineUnavailable("STT_ENGINE=gemini，但沒有設定 GEMINI_API_KEY")
+    if choice != "auto":
+        return choice
+    if whisper_installed():
+        return "whisper"
+    if settings.gemini_api_key:
+        return "gemini"
+    raise EngineUnavailable(NO_ENGINE_MESSAGE)
+
+
 def obtain_audio(args: argparse.Namespace, job: Job) -> Path:
     cached = job.done("audio")
     if cached and Path(cached).exists():
@@ -70,15 +101,13 @@ def obtain_audio(args: argparse.Namespace, job: Job) -> Path:
     if args.video_path:
         log("extracting audio")
         extract_audio(args.video_path, target)
+    elif is_youtube(args.youtube_url):
+        log("downloading YouTube audio")
+        downloaded = download_youtube_audio(args.youtube_url, job.file("download"))
+        extract_audio(str(downloaded), target)
     else:
-        host = (urlparse(args.youtube_url).hostname or "").lower()
-        if host in YOUTUBE_HOSTS:
-            log("downloading YouTube audio")
-            downloaded = download_youtube_audio(args.youtube_url, job.file("download"))
-            extract_audio(str(downloaded), target)
-        else:
-            log("reading remote media")
-            extract_audio(args.youtube_url, target)
+        log("reading remote media")
+        extract_audio(args.youtube_url, target)
     job.mark("audio", str(target))
     return target
 
@@ -94,6 +123,19 @@ def obtain_transcript(args: argparse.Namespace, job: Job, settings: Settings) ->
 
         log(f"importing transcript {args.transcript_file}")
         segments, duration = load_transcript_file(Path(args.transcript_file))
+    elif speech_engine(settings) == "gemini":
+        from gemini_transcribe import transcribe_with_gemini
+
+        log(f"transcribing with Gemini ({', '.join(settings.gemini_stt_models)})")
+        segments, duration = transcribe_with_gemini(
+            video_path=args.video_path,
+            url=args.youtube_url,
+            youtube=is_youtube(args.youtube_url),
+            title=args.title,
+            settings=settings,
+            job=job,
+            log=log,
+        )
     else:
         from transcribe import transcribe_audio
 

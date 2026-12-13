@@ -18,6 +18,8 @@ import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, FileDrop, LoadError
 import { CourseFormFields, useTeachers } from './Courses.jsx';
 import { forgetSandbox } from '../../lib/sandbox.js';
 import { AnnouncementsTab, JoinCodeCard, RatingsTab, StudentQuestionsTab, TranscriptEditor } from './CourseExtras.jsx';
+import { OutlineEditor, QuizzesTab } from './QuizManage.jsx';
+import { DiscussionBoard } from '../student/DiscussionBoard.jsx';
 
 const SOURCE_LABELS = { upload: '上傳', youtube: 'YouTube', external_url: '外部網址' };
 const isBusy = (v) => ['queued', 'processing'].includes(v.processing?.status);
@@ -93,6 +95,7 @@ function EditVideoModal({ video, onClose, onSaved }) {
 function VideosTab({ courseId, videos, onChanged }) {
   const [editing, setEditing] = useState(null);
   const [transcriptOf, setTranscriptOf] = useState(null);
+  const [outlineOf, setOutlineOf] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -189,6 +192,11 @@ function VideosTab({ courseId, videos, onChanged }) {
                         逐字稿
                       </Button>
                     ) : null}
+                    {video.processing.status === 'completed' && !video.mounted ? (
+                      <Button size="sm" variant="ghost" icon="playlist" onClick={() => setOutlineOf(video)} aria-label={`編輯「${video.title}」的章節與重點`} title="章節與重點">
+                        章節
+                      </Button>
+                    ) : null}
                     {!video.mounted ? <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(video)} aria-label="編輯" title="編輯" /> : null}
                     <Button
                       size="sm"
@@ -207,6 +215,7 @@ function VideosTab({ courseId, videos, onChanged }) {
         </table>
       </div>
       <TranscriptEditor video={transcriptOf} onClose={() => setTranscriptOf(null)} />
+      <OutlineEditor video={outlineOf} onClose={() => setOutlineOf(null)} />
       <EditVideoModal
         video={editing}
         onClose={() => setEditing(null)}
@@ -307,7 +316,7 @@ function LinkVideo({ courseId, onDone }) {
         },
         form.subtitle,
       );
-      toast(form.subtitle ? '已加入，將依字幕建立逐字稿' : '已加入，開始下載音訊並轉錄');
+      toast(form.subtitle ? '已加入，將依字幕建立逐字稿' : '已加入，開始產生逐字稿');
       setForm(empty);
       event.target.reset();
       onDone();
@@ -323,7 +332,7 @@ function LinkVideo({ courseId, onDone }) {
         <Field label="網址" required>
           {(id) => <input id={id} className="input" type="url" required placeholder="https://youtu.be/..." value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />}
         </Field>
-        <Field label="字幕檔（選填）" hint="附上 .srt / .vtt 字幕會直接用字幕建立逐字稿，不必下載影片與語音辨識；線上免費主機只能用這種方式處理">
+        <Field label="字幕檔（選填）" hint="沒附字幕時由 AI 聽影片產生逐字稿（只支援公開影片）；附上 .srt / .vtt 字幕會直接用字幕，比較快也比較準">
           {(id) => <FileDrop id={id} compact accept=".srt,.vtt" icon="list" files={form.subtitle} hint=".srt / .vtt" onFiles={(subtitle) => setForm((f) => ({ ...f, subtitle }))} />}
         </Field>
         <Field label="標題">
@@ -1175,6 +1184,8 @@ export function CourseManage({ courseId, user }) {
           { value: 'upload', label: '上傳', icon: 'upload' },
           { value: 'students', label: '學生', icon: 'users', count: c.studentCount ?? undefined },
           { value: 'questions', label: '學生提問', icon: 'chat', count: openQuestions.data?.open || undefined },
+          { value: 'quizzes', label: '測驗', icon: 'quiz' },
+          { value: 'discuss', label: '討論區', icon: 'forum' },
           { value: 'ratings', label: '回答評價', icon: 'thumbUp' },
           { value: 'announcements', label: '公告', icon: 'megaphone' },
           { value: 'faq', label: '常見問題', icon: 'list' },
@@ -1190,6 +1201,12 @@ export function CourseManage({ courseId, user }) {
       {tab === 'upload' ? <UploadTab courseId={courseId} onChanged={() => videos.reload({ silent: true })} /> : null}
       {tab === 'students' ? <StudentsTab course={c} onCourseChanged={() => course.reload({ silent: true })} /> : null}
       {tab === 'questions' ? <StudentQuestionsTab courseId={courseId} onChanged={() => openQuestions.reload({ silent: true })} /> : null}
+      {tab === 'quizzes' ? <QuizzesTab courseId={courseId} course={c} videos={list} /> : null}
+      {tab === 'discuss' ? (
+        <div className="card discuss-card">
+          <DiscussionBoard courseId={courseId} onJump={(source) => navigate(`/courses/${courseId}?view=study&video=${source.videoId}`)} />
+        </div>
+      ) : null}
       {tab === 'ratings' ? <RatingsTab courseId={courseId} videos={list} /> : null}
       {tab === 'announcements' ? <AnnouncementsTab course={c} /> : null}
       {tab === 'faq' ? <FaqTab courseId={courseId} /> : null}

@@ -47,7 +47,7 @@ function describeExit(code, signal) {
   if (signal) return `pipeline 被訊號 ${signal} 終止`;
   if (code === 0) return 'pipeline 正常結束';
   if (code === 2) return 'pipeline 參數錯誤';
-  if (code === 3) return '語音辨識引擎無法使用（請確認已安裝 faster-whisper 與 ffmpeg）';
+  if (code === 3) return '語音辨識無法使用（請設定 GEMINI_API_KEY，或安裝 faster-whisper 與 ffmpeg，或附上字幕檔）';
   return `pipeline 以代碼 ${code} 結束`;
 }
 

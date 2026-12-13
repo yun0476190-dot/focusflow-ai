@@ -7,6 +7,17 @@ export function formatSeconds(value) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
+/** "mm:ss", "h:mm:ss" or plain seconds -> seconds; null when unreadable (same rules as the server). */
+export function parseClock(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  const text = String(value ?? '').trim().replace(/：/g, ':');
+  if (!text) return null;
+  if (/^\d+(\.\d+)?$/.test(text)) return Number(text);
+  const parts = text.split(':');
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
+  return parts.map(Number).reduce((sum, part) => sum * 60 + part, 0);
+}
+
 export function formatDuration(seconds) {
   const total = Math.round(Number(seconds) || 0);
   if (total < 60) return `${total} 秒`;

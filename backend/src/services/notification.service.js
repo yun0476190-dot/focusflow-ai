@@ -21,6 +21,7 @@ function presentNotification(n) {
     courseIds: (n.courseIds || []).map(String),
     videoId: n.videoId ? String(n.videoId) : null,
     scriptId: n.scriptId ? String(n.scriptId) : null,
+    link: n.link || null,
   };
 }
 

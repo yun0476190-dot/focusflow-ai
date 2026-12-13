@@ -39,6 +39,12 @@ def _bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = os.environ.get(name, "")
+    values = tuple(v.strip() for v in raw.split(",") if v.strip())
+    return values or default
+
+
 @dataclass(frozen=True)
 class Settings:
     backend_url: str = field(default_factory=lambda: os.environ.get("BACKEND_URL", "http://127.0.0.1:4000").rstrip("/"))
@@ -55,6 +61,11 @@ class Settings:
     contract_version: str = field(default_factory=lambda: os.environ.get("EMBEDDING_CONTRACT_VERSION", "text_search_contract_v2"))
     generation_version: str = field(default_factory=lambda: os.environ.get("EMBEDDING_GENERATION_VERSION", "text_search_generation_v2"))
     gemini_api_key: str = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY", ""))
+    # auto = faster-whisper when it is installed, otherwise Gemini when GEMINI_API_KEY is set
+    stt_engine: str = field(default_factory=lambda: os.environ.get("STT_ENGINE", "auto").strip().lower() or "auto")
+    gemini_stt_models: tuple[str, ...] = field(default_factory=lambda: _list("GEMINI_STT_MODELS", ("gemini-3.8-flash", "gemini-3.5-flash-lite")))
+    gemini_stt_chunk_seconds: int = field(default_factory=lambda: _int("GEMINI_STT_CHUNK_SECONDS", 600))
+    max_download_mb: int = field(default_factory=lambda: _int("MAX_VIDEO_SIZE_MB", 500))
     whisper_model: str = field(default_factory=lambda: os.environ.get("WHISPER_MODEL", "small"))
     whisper_device: str = field(default_factory=lambda: os.environ.get("WHISPER_DEVICE", "auto"))
     whisper_compute_type: str = field(default_factory=lambda: os.environ.get("WHISPER_COMPUTE_TYPE", "int8"))

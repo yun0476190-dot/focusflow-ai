@@ -17,6 +17,8 @@ const notificationSchema = new Schema(
     courseIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Course' }], default: [] },
     videoId: { type: Schema.Types.ObjectId, ref: 'Video', default: null },
     scriptId: { type: Schema.Types.ObjectId, ref: 'ShortScript', default: null },
+    // In-app path the bell opens (a discussion thread, a quiz); wins over videoId / source routing.
+    link: { type: String, trim: true, maxlength: 300, default: null },
     // null is stored as "absent" so the partial unique index only covers real keys.
     dedupeKey: {
       type: String,
