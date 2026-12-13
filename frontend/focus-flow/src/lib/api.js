@@ -287,6 +287,13 @@ export const api = {
     answer: (id, body) => post(`/api/teacher-questions/${id}/answer`, body),
     close: (id) => post(`/api/teacher-questions/${id}/close`),
   },
+  focus: {
+    overview: () => get('/api/focus'),
+    start: (body) => request('POST', '/api/focus/start', { body }),
+    finish: (abandon) => request('POST', '/api/focus/finish', { body: { abandon } }),
+    checkIn: () => request('POST', '/api/focus/check-in', { body: {} }),
+    setNag: (enabled) => request('PUT', '/api/focus/nag', { body: { enabled } }),
+  },
   notifications: {
     list: (query) => get('/api/notifications', query),
     readAll: () => post('/api/notifications/read-all'),

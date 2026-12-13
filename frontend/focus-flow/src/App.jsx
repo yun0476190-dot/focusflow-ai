@@ -8,6 +8,7 @@ import { AdminLoginPage, LoginPage, RegisterPage } from './pages/auth/AuthPages.
 import { StudentCourses, StudentHome } from './pages/student/StudentHome.jsx';
 import { CourseStudy } from './pages/student/CourseStudy.jsx';
 import { LinePage } from './pages/student/LinePage.jsx';
+import { FocusPage } from './pages/student/FocusPage.jsx';
 import { ShortsWall } from './pages/student/ShortsWall.jsx';
 import { TeacherHome } from './pages/teacher/TeacherHome.jsx';
 import { CourseList } from './pages/teacher/Courses.jsx';
@@ -46,6 +47,7 @@ const ROUTES = {
     ['/', (p, user) => <StudentHome user={user} />],
     ['/courses', () => <StudentCourses />],
     ['/courses/:courseId', (p, user) => <CourseStudy key={p.courseId} courseId={p.courseId} user={user} />],
+    ['/focus', () => <FocusPage />],
     ['/line', (p, user) => <LinePage user={user} />],
     ...COMMON,
   ],

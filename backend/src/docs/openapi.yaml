@@ -3,32 +3,33 @@ openapi: 3.0.3
 info:
   title: FocusFlow AI API
   version: 2.0.0
-  description: |-
-    課程影片 AI 助教平台 API。所有回應皆為 `{ success, data }` 或 `{ success: false, error: { code, message, details? } }`。
+  description: '課程影片 AI 助教平台 API。所有回應皆為 `{ success, data }` 或 `{ success: false, error: { code, message, details? } }`。
 
-    開發環境示範帳號：admin@focusflow.local / Admin1234!、teacher@focusflow.local / Teacher1234!、student@focusflow.local / Student1234!
+
+    開發環境示範帳號：admin@focusflow.local / Admin1234!、teacher@focusflow.local / Teacher1234!、student@focusflow.local / Student1234!'
 servers:
-  - url: /api
+- url: /api
 tags:
-  - name: System
-  - name: Auth
-  - name: LINE
-  - name: Pipeline
-  - name: Videos
-  - name: Shorts
-  - name: Courses
-  - name: Enrollments
-  - name: Learning
-  - name: QA
-  - name: Teacher questions
-  - name: Announcements
-  - name: Exports
-  - name: Conversations
-  - name: Short scripts
-  - name: Notifications
-  - name: Stats
-  - name: Feedback
-  - name: Admin
+- name: System
+- name: Auth
+- name: Focus
+- name: LINE
+- name: Pipeline
+- name: Videos
+- name: Shorts
+- name: Courses
+- name: Enrollments
+- name: Learning
+- name: QA
+- name: Teacher questions
+- name: Announcements
+- name: Exports
+- name: Conversations
+- name: Short scripts
+- name: Notifications
+- name: Stats
+- name: Feedback
+- name: Admin
 components:
   securitySchemes:
     bearerAuth:
@@ -51,29 +52,29 @@ components:
     Success:
       type: object
       required:
-        - success
-        - data
+      - success
+      - data
       properties:
         success:
           type: boolean
           enum:
-            - true
+          - true
         data: {}
     Error:
       type: object
       required:
-        - success
-        - error
+      - success
+      - error
       properties:
         success:
           type: boolean
           enum:
-            - false
+          - false
         error:
           type: object
           required:
-            - code
-            - message
+          - code
+          - message
           properties:
             code:
               type: string
@@ -85,7 +86,7 @@ paths:
   /health:
     get:
       tags:
-        - System
+      - System
       summary: 存活與資料庫連線檢查
       operationId: getHealth
       security: []
@@ -105,7 +106,7 @@ paths:
   /config/public:
     get:
       tags:
-        - System
+      - System
       summary: 前端所需的非機密設定（LINE Basic ID、提問字數上限等）
       operationId: getConfigPublic
       security: []
@@ -125,7 +126,7 @@ paths:
   /auth/register:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 學生自行註冊（FR-01）
       operationId: postAuthRegister
       security: []
@@ -161,7 +162,7 @@ paths:
   /auth/login:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 登入：鎖定檢查→帳密→停用→角色（FR-02）
       operationId: postAuthLogin
       security: []
@@ -191,7 +192,7 @@ paths:
   /auth/admin/login:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 管理員入口登入
       operationId: postAuthAdminLogin
       security: []
@@ -220,7 +221,7 @@ paths:
   /auth/password-reset/request:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 寄送 6 位數重設驗證碼（不洩漏帳號是否存在）
       operationId: postAuthPasswordResetRequest
       security: []
@@ -248,7 +249,7 @@ paths:
   /auth/password-reset/confirm:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 以驗證碼重設密碼
       operationId: postAuthPasswordResetConfirm
       security: []
@@ -278,11 +279,11 @@ paths:
   /auth/logout:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 登出此裝置（前端丟棄 token）
       operationId: postAuthLogout
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -299,11 +300,11 @@ paths:
   /auth/logout-all:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 登出所有裝置：提高 tokenVersion，先前發出的 token 全部失效（包含此裝置）
       operationId: postAuthLogoutAll
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -320,11 +321,11 @@ paths:
   /auth/me:
     get:
       tags:
-        - Auth
+      - Auth
       summary: 目前使用者
       operationId: getAuthMe
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -340,11 +341,11 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       tags:
-        - Auth
+      - Auth
       summary: 更新姓名／Email（改 Email 需目前密碼）
       operationId: patchAuthMe
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -369,11 +370,11 @@ paths:
   /auth/change-password:
     post:
       tags:
-        - Auth
+      - Auth
       summary: 變更密碼：其他裝置的登入全部失效，回傳此裝置的新 token
       operationId: postAuthChangePassword
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -399,11 +400,11 @@ paths:
   /auth/me/avatar:
     put:
       tags:
-        - Auth
+      - Auth
       summary: '上傳頭貼（multipart: avatar，≤1 MiB，檢查實際格式）'
       operationId: putAuthMeAvatar
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -425,11 +426,11 @@ paths:
               type: object
     get:
       tags:
-        - Auth
+      - Auth
       summary: 取得頭貼圖片
       operationId: getAuthMeAvatar
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -443,10 +444,140 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /focus:
+    get:
+      tags:
+      - Focus
+      summary: 專注與打卡總覽（限學生）
+      operationId: getFocus
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /focus/start:
+    post:
+      tags:
+      - Focus
+      summary: 開始專注（限學生）
+      operationId: postFocusStart
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              minutes: 25
+              label: 複習
+  /focus/finish:
+    post:
+      tags:
+      - Focus
+      summary: 完成或放棄（限學生）
+      operationId: postFocusFinish
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              abandon: false
+  /focus/check-in:
+    post:
+      tags:
+      - Focus
+      summary: 今日打卡（限學生）
+      operationId: postFocusCheckIn
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /focus/nag:
+    put:
+      tags:
+      - Focus
+      summary: 開關提醒（限學生）
+      operationId: putFocusNag
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              enabled: true
   /line/webhook:
     get:
       tags:
-        - LINE
+      - LINE
       summary: Webhook 探測
       operationId: getLineWebhook
       security: []
@@ -465,11 +596,11 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       tags:
-        - LINE
+      - LINE
       summary: LINE Messaging API webhook（簽章驗證後立即回 200，非同步處理）
       operationId: postLineWebhook
       security:
-        - lineSignature: []
+      - lineSignature: []
       responses:
         '200':
           description: OK
@@ -486,11 +617,11 @@ paths:
   /line/bind-token:
     post:
       tags:
-        - LINE
+      - LINE
       summary: 產生 10 分鐘一次性綁定碼（可指定課程）（限學生）
       operationId: postLineBindToken
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -521,11 +652,11 @@ paths:
   /line/status:
     get:
       tags:
-        - LINE
+      - LINE
       summary: LINE 綁定狀態與目前課程（限學生）
       operationId: getLineStatus
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -542,11 +673,11 @@ paths:
   /line/binding:
     delete:
       tags:
-        - LINE
+      - LINE
       summary: 解除 LINE 綁定（限學生）
       operationId: deleteLineBinding
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -563,11 +694,11 @@ paths:
   /line/active-course:
     put:
       tags:
-        - LINE
+      - LINE
       summary: 由網站切換 LINE 提問課程（限學生）
       operationId: putLineActiveCourse
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -592,11 +723,11 @@ paths:
   /line/simulator:
     post:
       tags:
-        - LINE
+      - LINE
       summary: LINE 模擬器：以本人的模擬 LINE 帳號送出訊息（message／postback／follow），回傳機器人的回覆（未設定 LINE 金鑰時啟用）（限學生）
       operationId: postLineSimulator
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -622,11 +753,11 @@ paths:
   /internal/videos/{videoId}/processing/start:
     post:
       tags:
-        - Pipeline
+      - Pipeline
       summary: queued → processing（重送冪等）
       operationId: postInternalVideosByVideoIdProcessingStart
       security:
-        - processingSecret: []
+      - processingSecret: []
       responses:
         '200':
           description: OK
@@ -641,19 +772,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /internal/videos/{videoId}/processing/complete:
     post:
       tags:
-        - Pipeline
+      - Pipeline
       summary: processing → completed，清 FAQ、通知學生（重送冪等）
       operationId: postInternalVideosByVideoIdProcessingComplete
       security:
-        - processingSecret: []
+      - processingSecret: []
       responses:
         '200':
           description: OK
@@ -668,11 +799,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -684,11 +815,11 @@ paths:
   /internal/videos/{videoId}/processing/fail:
     post:
       tags:
-        - Pipeline
+      - Pipeline
       summary: queued|processing → failed（保留第一次原因）
       operationId: postInternalVideosByVideoIdProcessingFail
       security:
-        - processingSecret: []
+      - processingSecret: []
       responses:
         '200':
           description: OK
@@ -703,11 +834,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -720,11 +851,11 @@ paths:
   /videos/{videoId}/stream:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 以媒體 token 串流本機影片（支援 Range 206/416）
       operationId: getVideosByVideoIdStream
       security:
-        - mediaToken: []
+      - mediaToken: []
       responses:
         '200':
           description: OK
@@ -739,24 +870,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: token
-          in: query
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
   /shorts/{assetId}/stream:
     get:
       tags:
-        - Shorts
+      - Shorts
       summary: 以媒體 token 串流短影片
       operationId: getShortsByAssetIdStream
       security:
-        - mediaToken: []
+      - mediaToken: []
       responses:
         '200':
           description: OK
@@ -771,24 +902,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: token
-          in: query
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
   /courses:
     get:
       tags:
-        - Courses
+      - Courses
       summary: 依角色列出課程（學生：已選且已發布）
       operationId: getCourses
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -804,11 +935,11 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       tags:
-        - Courses
+      - Courses
       summary: 建立課程（管理員需指定 teacherId）（限教師／管理員）
       operationId: postCourses
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -836,16 +967,16 @@ paths:
               type: object
             example:
               title: 資料庫系統
-              description: ...
+              description: '...'
               status: draft
   /courses/join:
     post:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 學生以教師提供的 6 碼邀請碼自行加入課程（被教師移出者不可再用邀請碼加入）（限學生）
       operationId: postCoursesJoin
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -870,11 +1001,11 @@ paths:
   /courses/{courseId}:
     get:
       tags:
-        - Courses
+      - Courses
       summary: 課程資訊
       operationId: getCoursesByCourseId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -889,20 +1020,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     patch:
       tags:
-        - Courses
-      summary: >-
-        更新課程（狀態 draft/published/archived；aiGeneralAnswers：影片沒講的課程相關問題可用一般知識回答並標示；sandbox：程式練習，sqlSetup 是範例資料庫的 SQL，儲存前會實際執行，失敗回 400
-        SANDBOX_SETUP_FAILED）（限教師／管理員）
+      - Courses
+      summary: 更新課程（狀態 draft/published/archived；aiGeneralAnswers：影片沒講的課程相關問題可用一般知識回答並標示；sandbox：程式練習，sqlSetup 是範例資料庫的 SQL，儲存前會實際執行，失敗回 400 SANDBOX_SETUP_FAILED）（限教師／管理員）
       operationId: patchCoursesByCourseId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -917,11 +1046,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -937,11 +1066,11 @@ paths:
                 sqlSetup: CREATE TABLE 學生 (學號 TEXT PRIMARY KEY, 姓名 TEXT);
     delete:
       tags:
-        - Courses
+      - Courses
       summary: 刪除課程與其影片、片段、對話、修課、FAQ（保留提問與使用紀錄）（限教師／管理員）
       operationId: deleteCoursesByCourseId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -956,19 +1085,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/sandbox:
     get:
       tags:
-        - Courses
+      - Courses
       summary: 程式練習設定：範例資料庫的 SQL 與資料表（學生在瀏覽器執行 SQL / Python 用）
       operationId: getCoursesByCourseIdSandbox
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -983,19 +1112,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/sandbox/check:
     post:
       tags:
-        - Courses
+      - Courses
       summary: 試跑範例資料庫的 SQL（不儲存）：回傳建立的資料表、欄位與筆數，或錯誤訊息（限教師／管理員）
       operationId: postCoursesByCourseIdSandboxCheck
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1010,11 +1139,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1026,11 +1155,11 @@ paths:
   /courses/{courseId}/videos:
     get:
       tags:
-        - Courses
+      - Courses
       summary: 課程影片（主影片＋掛載影片；學生只見已完成）
       operationId: getCoursesByCourseIdVideos
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1045,18 +1174,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Videos
+      - Videos
       summary: '上傳單支影片（multipart: video, subtitle?(.srt/.vtt), title, week, lesson；附字幕時略過語音辨識）（限教師／管理員）'
       operationId: postCoursesByCourseIdVideos
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1077,11 +1206,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1091,11 +1220,11 @@ paths:
   /courses/{courseId}/videos/link:
     post:
       tags:
-        - Videos
+      - Videos
       summary: '以 YouTube 或影片網址新增（JSON；或 multipart: url, title, week, lesson, subtitle?(.srt/.vtt ≤5 MB)，附字幕時直接匯入、不下載影片）（限教師／管理員）'
       operationId: postCoursesByCourseIdVideosLink
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1116,11 +1245,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1133,11 +1262,11 @@ paths:
   /courses/{courseId}/videos/mountable:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 可掛載的自有影片（限教師／管理員）
       operationId: getCoursesByCourseIdVideosMountable
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1152,19 +1281,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/videos/{videoId}/attach:
     post:
       tags:
-        - Videos
+      - Videos
       summary: 掛載其他課程的影片（限教師／管理員）
       operationId: postCoursesByCourseIdVideosByVideoIdAttach
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1185,23 +1314,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
     delete:
       tags:
-        - Videos
+      - Videos
       summary: 取消掛載（限教師／管理員）
       operationId: deleteCoursesByCourseIdVideosByVideoIdAttach
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1216,24 +1345,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/videos/{videoId}/open:
     post:
       tags:
-        - Learning
+      - Learning
       summary: 記錄開啟影片（video_open）
       operationId: postCoursesByCourseIdVideosByVideoIdOpen
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1248,24 +1377,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/videos/{videoId}/progress:
     post:
       tags:
-        - Learning
+      - Learning
       summary: 回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比
       operationId: postCoursesByCourseIdVideosByVideoIdProgress
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1280,16 +1409,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1301,16 +1430,16 @@ paths:
               positionSec: 315
               durationSec: 1820
               ranges:
-                - - 300
-                  - 315
+              - - 300
+                - 315
   /courses/{courseId}/video-batches:
     post:
       tags:
-        - Videos
+      - Videos
       summary: '批次上傳（multipart: videos[≤10], titles JSON 陣列）（限教師／管理員）'
       operationId: postCoursesByCourseIdVideoBatches
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1331,11 +1460,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1344,11 +1473,11 @@ paths:
               type: object
     get:
       tags:
-        - Videos
+      - Videos
       summary: 最近的批次（限教師／管理員）
       operationId: getCoursesByCourseIdVideoBatches
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1363,19 +1492,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/enrollments:
     get:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 修課名單（限教師／管理員）
       operationId: getCoursesByCourseIdEnrollments
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1390,18 +1519,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 以 Email 加入學生（限教師／管理員）
       operationId: postCoursesByCourseIdEnrollments
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1422,11 +1551,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1438,11 +1567,11 @@ paths:
   /courses/{courseId}/enrollments/import:
     post:
       tags:
-        - Enrollments
+      - Enrollments
       summary: CSV 匯入（姓名, Email, 學號；新帳號密碼為學號）（限教師／管理員）
       operationId: postCoursesByCourseIdEnrollmentsImport
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1457,11 +1586,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1471,11 +1600,11 @@ paths:
   /courses/{courseId}/enrollments/{studentId}:
     delete:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 撤銷修課（同時清除 LINE 課程範圍）（限教師／管理員）
       operationId: deleteCoursesByCourseIdEnrollmentsByStudentId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1490,24 +1619,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: studentId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/join-code:
     post:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 產生新的課程邀請碼（舊碼立即失效）（限教師／管理員）
       operationId: postCoursesByCourseIdJoinCode
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1522,18 +1651,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     delete:
       tags:
-        - Enrollments
+      - Enrollments
       summary: 停用邀請碼（學生只能由教師加入）（限教師／管理員）
       operationId: deleteCoursesByCourseIdJoinCode
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1548,19 +1677,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/common-questions:
     get:
       tags:
-        - QA
+      - QA
       summary: 常見問題（學生端）：課程的老師認證答案，最常被問的在前；?q= 依問題相似度與關鍵字搜尋。閱讀不扣 AI 提問次數
       operationId: getCoursesByCourseIdCommonQuestions
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1575,19 +1704,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/faqs:
     get:
       tags:
-        - QA
+      - QA
       summary: FAQ 快取與老師認證答案（含其他問法、命中數）（限教師／管理員）
       operationId: getCoursesByCourseIdFaqs
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1602,18 +1731,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - QA
+      - QA
       summary: 新增老師認證答案：之後同一題的不同問法（模糊比對，例如「期中考範圍是什麼」）由 AI 直接回覆這個答案，不扣學生的 AI 次數、不受快取清除影響。aliases：其他問法（陣列或一行一個，最多 10 個）（限教師／管理員）
       operationId: postCoursesByCourseIdFaqs
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1628,11 +1757,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1643,14 +1772,14 @@ paths:
               question: 期中考考哪些範圍？
               answer: 第 1–4 講，含 JOIN 與正規化。
               aliases:
-                - 期中考會考到第幾講？
+              - 期中考會考到第幾講？
     delete:
       tags:
-        - QA
+      - QA
       summary: 清除課程 FAQ 快取（老師認證答案保留）（限教師／管理員）
       operationId: deleteCoursesByCourseIdFaqs
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1665,21 +1794,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/faqs/{faqId}:
     patch:
       tags:
-        - QA
-      summary: >-
-        改寫 FAQ 答案並標為老師認證（可一併修改其他問法 aliases；同一個問法只能屬於一題，否則 409 FAQ_WORDING_TAKEN）。withdrawn: true 撤下（AI
-        助教不再用它回覆、學生的常見問題不再顯示，答案與其他問法保留；只限老師認證答案，否則 409 FAQ_NOT_CERTIFIED），false 恢復（限教師／管理員）
+      - QA
+      summary: '改寫 FAQ 答案並標為老師認證（可一併修改其他問法 aliases；同一個問法只能屬於一題，否則 409 FAQ_WORDING_TAKEN）。withdrawn: true 撤下（AI 助教不再用它回覆、學生的常見問題不再顯示，答案與其他問法保留；只限老師認證答案，否則
+        409 FAQ_NOT_CERTIFIED），false 恢復（限教師／管理員）'
       operationId: patchCoursesByCourseIdFaqsByFaqId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1694,16 +1822,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: faqId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: faqId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1713,15 +1841,15 @@ paths:
             example:
               answer: 外來鍵用來維持參考完整性……
               aliases:
-                - foreign key 有什麼用？
+              - foreign key 有什麼用？
               withdrawn: false
     delete:
       tags:
-        - QA
+      - QA
       summary: 刪除單筆 FAQ（快取或老師認證答案）（限教師／管理員）
       operationId: deleteCoursesByCourseIdFaqsByFaqId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1736,24 +1864,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: faqId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: faqId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/teacher-questions:
     get:
       tags:
-        - Teacher questions
+      - Teacher questions
       summary: 學生問老師的問題（直接提問與從 AI 回答轉來的；?status=open|answered|closed），含待回覆數；匿名提問不顯示學生姓名（限教師／管理員）
       operationId: getCoursesByCourseIdTeacherQuestions
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1768,19 +1896,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/answer-ratings:
     get:
       tags:
-        - QA
+      - QA
       summary: 學生對 AI 回答的評價（👍／👎、說明、引用片段、對應的 FAQ 快取；?value=up|down）（限教師／管理員）
       operationId: getCoursesByCourseIdAnswerRatings
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1795,19 +1923,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/announcements:
     get:
       tags:
-        - Announcements
+      - Announcements
       summary: 課程公告（修課學生、授課教師、管理員）
       operationId: getCoursesByCourseIdAnnouncements
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1822,18 +1950,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Announcements
+      - Announcements
       summary: 發布課程公告並通知所有修課學生（課程需已發布）（限教師／管理員）
       operationId: postCoursesByCourseIdAnnouncements
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1854,11 +1982,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1872,11 +2000,11 @@ paths:
   /courses/{courseId}/announcements/{announcementId}:
     delete:
       tags:
-        - Announcements
+      - Announcements
       summary: 撤回公告（一併刪除已送出的通知）（限教師／管理員）
       operationId: deleteCoursesByCourseIdAnnouncementsByAnnouncementId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1891,24 +2019,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: announcementId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: announcementId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/exports/questions:
     get:
       tags:
-        - Exports
+      - Exports
       summary: 下載課程提問紀錄 CSV（UTF-8 BOM，含學生評價）（限教師／管理員）
       operationId: getCoursesByCourseIdExportsQuestions
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1923,19 +2051,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/exports/students:
     get:
       tags:
-        - Exports
+      - Exports
       summary: 下載課程學生學習進度 CSV（限教師／管理員）
       operationId: getCoursesByCourseIdExportsStudents
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1950,19 +2078,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/conversations:
     get:
       tags:
-        - Conversations
+      - Conversations
       summary: 我的對話
       operationId: getCoursesByCourseIdConversations
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -1977,18 +2105,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Conversations
+      - Conversations
       summary: 新增對話
       operationId: postCoursesByCourseIdConversations
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2009,11 +2137,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2025,11 +2153,11 @@ paths:
   /courses/{courseId}/short-scripts/topics:
     get:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 由學生提問聚類出的候選主題（功能旗標）（限教師／管理員）
       operationId: getCoursesByCourseIdShortScriptsTopics
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2044,19 +2172,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
   /courses/{courseId}/short-scripts:
     get:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 短影片腳本列表（限教師／管理員）
       operationId: getCoursesByCourseIdShortScripts
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2071,18 +2199,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 建立腳本並凍結證據 E1..En（限教師／管理員）
       operationId: postCoursesByCourseIdShortScripts
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2103,11 +2231,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2119,11 +2247,11 @@ paths:
   /courses/{courseId}/shorts:
     get:
       tags:
-        - Shorts
+      - Shorts
       summary: 課程短影片（所有狀態）（限教師／管理員）
       operationId: getCoursesByCourseIdShorts
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2138,18 +2266,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: '上傳短影片成品（multipart: file, title, scriptId, aiDisclosureConfirmed, consentConfirmed）（限教師／管理員）'
       operationId: postCoursesByCourseIdShorts
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2170,11 +2298,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: courseId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2184,11 +2312,11 @@ paths:
   /video-batches/{batchId}:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 批次狀態（由各影片狀態推導）（限教師／管理員）
       operationId: getVideoBatchesByBatchId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2203,19 +2331,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: batchId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
   /video-batches/{batchId}/retry:
     post:
       tags:
-        - Videos
+      - Videos
       summary: 重試批次中失敗的影片（限教師／管理員）
       operationId: postVideoBatchesByBatchIdRetry
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2230,19 +2358,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: batchId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 影片資訊
       operationId: getVideosByVideoId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2257,18 +2385,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
     patch:
       tags:
-        - Videos
+      - Videos
       summary: 更新標題／週次（限教師／管理員）
       operationId: patchVideosByVideoId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2283,11 +2411,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2300,11 +2428,11 @@ paths:
               lesson: 2
     delete:
       tags:
-        - Videos
+      - Videos
       summary: 刪除影片（先清 FAQ，失敗則 503 不刪）（限教師／管理員）
       operationId: deleteVideosByVideoId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2319,19 +2447,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}/transcript:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 逐字稿片段
       operationId: getVideosByVideoIdTranscript
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2346,19 +2474,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}/transcript/replace:
     post:
       tags:
-        - Videos
+      - Videos
       summary: 逐字稿尋找與取代（重新計算向量並清除相關課程的 FAQ 快取）（限教師／管理員）
       operationId: postVideosByVideoIdTranscriptReplace
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2373,11 +2501,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2390,11 +2518,11 @@ paths:
   /videos/{videoId}/transcript/{segmentId}:
     patch:
       tags:
-        - Videos
+      - Videos
       summary: 修改一段逐字稿（重新計算向量、保留修改紀錄、清除相關課程的 FAQ 快取）（限教師／管理員）
       operationId: patchVideosByVideoIdTranscriptBySegmentId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2409,16 +2537,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: segmentId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: segmentId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2430,11 +2558,11 @@ paths:
   /videos/{videoId}/processing:
     get:
       tags:
-        - Videos
+      - Videos
       summary: 處理狀態、片段數與佇列（限教師／管理員）
       operationId: getVideosByVideoIdProcessing
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2449,19 +2577,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}/processing/retry:
     post:
       tags:
-        - Videos
+      - Videos
       summary: failed → queued（限教師／管理員）
       operationId: postVideosByVideoIdProcessingRetry
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2476,19 +2604,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}/youtube/retry:
     post:
       tags:
-        - Videos
+      - Videos
       summary: 重試 YouTube 上傳（僅 retrySafe）（限教師／管理員）
       operationId: postVideosByVideoIdYoutubeRetry
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2503,19 +2631,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /videos/{videoId}/media-token:
     post:
       tags:
-        - Videos
+      - Videos
       summary: 取得本機影片播放 token
       operationId: postVideosByVideoIdMediaToken
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2530,19 +2658,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: videoId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
   /qa/ask:
     post:
       tags:
-        - QA
+      - QA
       summary: AI 問答（UC-04）：檢索課程片段並附影片時間點。老師認證答案（同一題的不同問法也算）直接回覆、不扣每日次數；relatedFaqs 為老師回答過的相似問題；次數用完的 429 也附 relatedFaqs
       operationId: postQaAsk
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2568,11 +2696,11 @@ paths:
   /qa/quota:
     get:
       tags:
-        - QA
+      - QA
       summary: 今日提問額度
       operationId: getQaQuota
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2589,11 +2717,11 @@ paths:
   /qa/history:
     get:
       tags:
-        - QA
+      - QA
       summary: 我的提問紀錄
       operationId: getQaHistory
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2610,11 +2738,11 @@ paths:
   /conversations/{conversationId}/messages:
     get:
       tags:
-        - Conversations
+      - Conversations
       summary: 對話訊息
       operationId: getConversationsByConversationIdMessages
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2629,18 +2757,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
     post:
       tags:
-        - Conversations
+      - Conversations
       summary: 在對話中提問（含追問改寫）
       operationId: postConversationsByConversationIdMessages
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2655,11 +2783,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2671,11 +2799,11 @@ paths:
   /conversations/{conversationId}/messages/{messageId}/retry:
     post:
       tags:
-        - Conversations
+      - Conversations
       summary: 重試失敗的回答
       operationId: postConversationsByConversationIdMessagesByMessageIdRetry
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2690,24 +2818,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: messageId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
   /conversations/{conversationId}/messages/{messageId}/rating:
     put:
       tags:
-        - Conversations
+      - Conversations
       summary: 評價 AI 回答（up／down／null 取消；down 可附說明）
       operationId: putConversationsByConversationIdMessagesByMessageIdRating
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2722,16 +2850,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: messageId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2744,11 +2872,11 @@ paths:
   /conversations/{conversationId}:
     patch:
       tags:
-        - Conversations
+      - Conversations
       summary: 重新命名對話
       operationId: patchConversationsByConversationId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2763,11 +2891,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2778,11 +2906,11 @@ paths:
               title: 期末複習
     delete:
       tags:
-        - Conversations
+      - Conversations
       summary: 刪除對話
       operationId: deleteConversationsByConversationId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2797,21 +2925,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
   /teacher-questions:
     post:
       tags:
-        - Teacher questions
-      summary: >-
-        「問老師」：把一則 AI 回答的問題轉給授課教師（messageId 或 questionId，可附 note），或直接提問（courseId＋question ≤1000 字，可附正在看的 videoId 與秒數 atSec；不扣 AI
-        提問次數）。可對老師匿名；兩種合計每天 10 題（限學生）
+      - Teacher questions
+      summary: 「問老師」：把一則 AI 回答的問題轉給授課教師（messageId 或 questionId，可附 note），或直接提問（courseId＋question ≤1000 字，可附正在看的 videoId 與秒數 atSec；不扣 AI 提問次數）。可對老師匿名；兩種合計每天
+        10 題（限學生）
       operationId: postTeacherQuestions
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2840,11 +2967,11 @@ paths:
   /teacher-questions/mine:
     get:
       tags:
-        - Teacher questions
+      - Teacher questions
       summary: 我問老師的問題（直接提問與從 AI 回答轉來的）與老師的回覆（?courseId=）
       operationId: getTeacherQuestionsMine
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2861,11 +2988,11 @@ paths:
   /teacher-questions/{teacherQuestionId}/answer:
     post:
       tags:
-        - Teacher questions
+      - Teacher questions
       summary: 回覆學生（通知學生；certify=true 時同時存成老師認證答案）（限教師／管理員）
       operationId: postTeacherQuestionsByTeacherQuestionIdAnswer
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2880,11 +3007,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: teacherQuestionId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: teacherQuestionId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2897,11 +3024,11 @@ paths:
   /teacher-questions/{teacherQuestionId}/close:
     post:
       tags:
-        - Teacher questions
+      - Teacher questions
       summary: 不需回覆（不通知學生）（限教師／管理員）
       operationId: postTeacherQuestionsByTeacherQuestionIdClose
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2916,19 +3043,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: teacherQuestionId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: teacherQuestionId
+        in: path
+        required: true
+        schema:
+          type: string
   /notifications:
     get:
       tags:
-        - Notifications
+      - Notifications
       summary: 通知（cursor 分頁，含未讀數）
       operationId: getNotifications
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2945,11 +3072,11 @@ paths:
   /notifications/read-all:
     post:
       tags:
-        - Notifications
+      - Notifications
       summary: 全部標為已讀
       operationId: postNotificationsReadAll
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2966,11 +3093,11 @@ paths:
   /notifications/{notificationId}/read:
     post:
       tags:
-        - Notifications
+      - Notifications
       summary: 標為已讀
       operationId: postNotificationsByNotificationIdRead
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -2985,19 +3112,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: notificationId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
   /stats/student:
     get:
       tags:
-        - Stats
+      - Stats
       summary: 學生學習摘要（限學生）
       operationId: getStatsStudent
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3014,11 +3141,11 @@ paths:
   /stats/teacher:
     get:
       tags:
-        - Stats
+      - Stats
       summary: 教師儀表板（?courseId= 單一課程詳情）（限教師／管理員）
       operationId: getStatsTeacher
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3035,11 +3162,11 @@ paths:
   /short-scripts/{scriptId}:
     get:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 腳本詳情與版本（限教師／管理員）
       operationId: getShortScriptsByScriptId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3054,19 +3181,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
   /short-scripts/{scriptId}/generate:
     post:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 產生新版本（retrieval 回饋會重抓證據）（限教師／管理員）
       operationId: postShortScriptsByScriptIdGenerate
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3081,11 +3208,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3098,11 +3225,11 @@ paths:
   /short-scripts/{scriptId}/review:
     post:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 核准或要求修改（限教師／管理員）
       operationId: postShortScriptsByScriptIdReview
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3117,11 +3244,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3134,11 +3261,11 @@ paths:
   /short-scripts/{scriptId}/dismiss:
     post:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 捨棄腳本（限教師／管理員）
       operationId: postShortScriptsByScriptIdDismiss
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3153,11 +3280,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3169,11 +3296,11 @@ paths:
   /short-scripts/{scriptId}/restore:
     post:
       tags:
-        - Short scripts
+      - Short scripts
       summary: 還原捨棄的腳本（限教師／管理員）
       operationId: postShortScriptsByScriptIdRestore
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3188,21 +3315,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
   /short-scripts/{scriptId}/voiceover:
     post:
       tags:
-        - Short scripts
-      summary: >-
-        一段旁白的 AI 配音（Gemini 語音，WAV base64；同樣的文字、聲音與語速會用快取，不另計次數）。voice：Kore/Charon/Sulafat/Puck；speed：slow/normal/fast。未設定 GEMINI_API_KEY 回
-        503 SHORT_VOICE_NOT_CONFIGURED，額度用完回 429（限教師／管理員）
+      - Short scripts
+      summary: 一段旁白的 AI 配音（Gemini 語音，WAV base64；同樣的文字、聲音與語速會用快取，不另計次數）。voice：Kore/Charon/Sulafat/Puck；speed：slow/normal/fast。未設定 GEMINI_API_KEY
+        回 503 SHORT_VOICE_NOT_CONFIGURED，額度用完回 429（限教師／管理員）
       operationId: postShortScriptsByScriptIdVoiceover
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3217,11 +3343,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: scriptId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3236,11 +3362,11 @@ paths:
   /shorts/wall:
     get:
       tags:
-        - Shorts
+      - Shorts
       summary: 短影片牆（已發布、可播放）
       operationId: getShortsWall
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3257,11 +3383,11 @@ paths:
   /youtube/shorts:
     get:
       tags:
-        - Shorts
+      - Shorts
       summary: 短影片牆（相容路徑）
       operationId: getYoutubeShorts
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3278,11 +3404,11 @@ paths:
   /shorts/{assetId}:
     get:
       tags:
-        - Shorts
+      - Shorts
       summary: 短影片詳情（限教師／管理員）
       operationId: getShortsByAssetId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3297,19 +3423,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
   /shorts/{assetId}/file:
     put:
       tags:
-        - Shorts
+      - Shorts
       summary: 更換檔案（新世代，需重新審核）（限教師／管理員）
       operationId: putShortsByAssetIdFile
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3324,11 +3450,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3338,11 +3464,11 @@ paths:
   /shorts/{assetId}/review:
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: 審核指定世代（STALE / CONFLICT 保護）（限教師／管理員）
       operationId: postShortsByAssetIdReview
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3357,11 +3483,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3372,16 +3498,16 @@ paths:
               decision: reject
               generationVersion: 1
               reasons:
-                - code: subtitleIssue
-                  note: 字幕錯字
+              - code: subtitleIssue
+                note: 字幕錯字
   /shorts/{assetId}/publish:
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: 發布到短影片牆（需已核准目前世代）。destination：youtube 會上傳 YouTube（設定 YouTube 上傳時的預設），site 只發布到站內、播放伺服器上的檔案（未設定 YouTube 時的預設）（限教師／管理員）
       operationId: postShortsByAssetIdPublish
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3396,11 +3522,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3414,11 +3540,11 @@ paths:
   /shorts/{assetId}/archive:
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: 封存（YouTube 轉私人）（限教師／管理員）
       operationId: postShortsByAssetIdArchive
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3433,11 +3559,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3449,11 +3575,11 @@ paths:
   /shorts/{assetId}/unarchive:
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: 解除封存（限教師／管理員）
       operationId: postShortsByAssetIdUnarchive
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3468,19 +3594,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
   /shorts/{assetId}/media-token:
     post:
       tags:
-        - Shorts
+      - Shorts
       summary: 取得短影片播放 token
       operationId: postShortsByAssetIdMediaToken
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3495,19 +3621,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
   /feedback:
     post:
       tags:
-        - Feedback
+      - Feedback
       summary: '問題回報（multipart: category, severity, description, attachments≤3）'
       operationId: postFeedback
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3536,11 +3662,11 @@ paths:
   /feedback/mine:
     get:
       tags:
-        - Feedback
+      - Feedback
       summary: 我的回報
       operationId: getFeedbackMine
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3557,11 +3683,11 @@ paths:
   /feedback/attachments/{attachmentId}:
     get:
       tags:
-        - Feedback
+      - Feedback
       summary: 回報截圖（本人或管理員）
       operationId: getFeedbackAttachmentsByAttachmentId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3576,19 +3702,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: attachmentId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: string
   /admin/stats:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 系統總覽（限管理員）
       operationId: getAdminStats
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3605,11 +3731,11 @@ paths:
   /admin/users:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 使用者列表（role / q / status / page）（限管理員）
       operationId: getAdminUsers
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3625,11 +3751,11 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       tags:
-        - Admin
+      - Admin
       summary: 建立任意角色帳號（限管理員）
       operationId: postAdminUsers
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3663,11 +3789,11 @@ paths:
   /admin/users/{userId}:
     patch:
       tags:
-        - Admin
+      - Admin
       summary: 修改角色／停用／每日上限／重設密碼（限管理員）
       operationId: patchAdminUsersByUserId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3682,11 +3808,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: userId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3699,11 +3825,11 @@ paths:
   /admin/videos:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 全部影片與處理狀態（限管理員）
       operationId: getAdminVideos
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3720,11 +3846,11 @@ paths:
   /admin/events:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 使用事件紀錄（限管理員）
       operationId: getAdminEvents
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3741,11 +3867,11 @@ paths:
   /admin/questions:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 全部提問紀錄（限管理員）
       operationId: getAdminQuestions
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3762,11 +3888,11 @@ paths:
   /admin/questions/export:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 下載提問紀錄 CSV（篩選條件同列表，最多 5000 筆）（限管理員）
       operationId: getAdminQuestionsExport
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3783,11 +3909,11 @@ paths:
   /admin/system-status:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 整合服務狀態與警告（限管理員）
       operationId: getAdminSystemStatus
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3804,11 +3930,11 @@ paths:
   /admin/notifications:
     post:
       tags:
-        - Admin
+      - Admin
       summary: 系統公告（推播給所有啟用中的學生）（限管理員）
       operationId: postAdminNotifications
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3841,11 +3967,11 @@ paths:
   /admin/feedback:
     get:
       tags:
-        - Admin
+      - Admin
       summary: 問題回報列表（限管理員）
       operationId: getAdminFeedback
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3862,11 +3988,11 @@ paths:
   /admin/feedback/{feedbackId}:
     patch:
       tags:
-        - Admin
+      - Admin
       summary: 更新回報狀態與備註（限管理員）
       operationId: patchAdminFeedbackByFeedbackId
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK
@@ -3881,11 +4007,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-        - name: feedbackId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: feedbackId
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -3898,11 +4024,11 @@ paths:
   /admin/shorts/sync:
     post:
       tags:
-        - Admin
+      - Admin
       summary: 立即同步短影片的 YouTube 可用性（限管理員）
       operationId: postAdminShortsSync
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: OK

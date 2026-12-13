@@ -57,6 +57,7 @@ const NOTIFICATION_SOURCES = Object.freeze({
   COURSE_ANNOUNCEMENT: 'course_announcement',
   STUDENT_QUESTION: 'student_question',
   TEACHER_REPLY: 'teacher_reply',
+  STUDY_REMINDER: 'study_reminder',
 });
 
 /** Student verdict on one AI answer (👍 / 👎). */

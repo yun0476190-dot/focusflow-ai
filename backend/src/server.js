@@ -48,6 +48,7 @@ async function start() {
   // Long uploads (500 MB) must not be cut by the default request timeout.
   server.requestTimeout = 30 * 60 * 1000;
   server.headersTimeout = 65 * 1000;
+  require('./services/focus.service').startNagScheduler();
   runBootRecovery().catch((error) => logger.error('boot_recovery_crashed', { error: error.message }));
   const { startKeepAlive, keepAliveUrl } = require('./services/keepAlive.service');
   startKeepAlive({ url: keepAliveUrl(env), intervalMinutes: env.keepAlive.intervalMinutes, logger });

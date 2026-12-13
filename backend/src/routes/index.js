@@ -159,6 +159,14 @@ router.get('/teacher-questions/mine', teacherQuestions.mine);
 router.post('/teacher-questions/:teacherQuestionId/answer', staff, teacherQuestions.answer);
 router.post('/teacher-questions/:teacherQuestionId/close', staff, teacherQuestions.close);
 
+/* focus timer / check-in */
+const focus = require('../controllers/focus.controller');
+router.get('/focus', studentOnly, focus.overview);
+router.post('/focus/start', studentOnly, focus.start);
+router.post('/focus/finish', studentOnly, focus.finish);
+router.post('/focus/check-in', studentOnly, focus.checkIn);
+router.put('/focus/nag', studentOnly, focus.setNag);
+
 /* notifications */
 router.get('/notifications', misc.listNotifications);
 router.post('/notifications/read-all', misc.markAllRead);
