@@ -4,7 +4,23 @@ import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle, useInterval } from '../../lib/hooks.js';
 import { formatDateTime } from '../../lib/format.js';
 import { Alert, Badge, Button, Card, CopyButton, ErrorBox, PageHeader, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
+import { Icon } from '../../components/Icons.jsx';
 import { LineSimulator } from './LineSimulator.jsx';
+
+/** Numbered step heading: orange while it is the next thing to do, green once done. */
+function StepTitle({ n, state, children }) {
+  return (
+    <span className="step-title">
+      <span className={`step-no ${state}`} aria-hidden="true">
+        {state === 'done' ? <Icon name="check" size={13} /> : n}
+      </span>
+      <span>
+        <span className="sr-only">第 {n} 步：</span>
+        {children}
+      </span>
+    </span>
+  );
+}
 
 function Countdown({ until, onExpire }) {
   const [now, setNow] = useState(Date.now());
@@ -151,7 +167,7 @@ export function LinePage({ user }) {
         </div>
       ) : (
         <div className="grid-2 gap-lg">
-          <Card title="1. 產生綁定碼">
+          <Card title={<StepTitle n={1} state={bind ? 'done' : 'on'}>產生綁定碼</StepTitle>}>
             <div className="stack">
               <p className="muted">選擇要在 LINE 上提問的課程（之後可在 LINE 輸入「切換課程」更換），再產生 10 分鐘內有效的一次性綁定碼。</p>
               <label className="field">
@@ -167,13 +183,13 @@ export function LinePage({ user }) {
               </label>
               <ErrorBox error={error} />
               <div>
-                <Button variant="primary" icon="line" loading={busy} onClick={createToken}>
+                <Button variant={bind ? 'secondary' : 'primary'} icon={bind ? 'refresh' : 'line'} loading={busy} onClick={createToken}>
                   {bind ? '重新產生綁定碼' : '產生綁定碼'}
                 </Button>
               </div>
             </div>
           </Card>
-          <Card title="2. 在 LINE 傳送綁定碼">
+          <Card title={<StepTitle n={2} state={bind ? 'on' : ''}>在 LINE 傳送綁定碼</StepTitle>}>
             {bind ? (
               <div className="bind">
                 {bind.lineMessageUrl || bind.addFriendUrl ? (
@@ -207,9 +223,10 @@ export function LinePage({ user }) {
                 </div>
               </div>
             ) : (
-              <p className="muted">
-                {data?.simulator ? '產生綁定碼後，可一鍵傳送到下方的 LINE 模擬器完成綁定。' : '產生綁定碼後，這裡會顯示 QR Code 與要傳送的訊息。'}
-              </p>
+              <div className="step-placeholder">
+                <Icon name="line" size={28} />
+                <p>{data?.simulator ? '產生綁定碼後，可一鍵傳送到下方的 LINE 模擬器完成綁定。' : '產生綁定碼後，這裡會顯示 QR Code 與要傳送的訊息。'}</p>
+              </div>
             )}
           </Card>
         </div>

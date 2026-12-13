@@ -4,7 +4,7 @@ import { useAsync, useDocumentTitle, usePublicConfig } from '../../lib/hooks.js'
 import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
-import { Badge, Button, Empty, ErrorBox, Field, Modal, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Field, LoadError, Modal, Spinner, onTabListKeyDown, useConfirm, useToast } from '../../components/ui.jsx';
 import { VideoPlayer } from '../../components/VideoPlayer.jsx';
 import { Markdown } from '../../components/Markdown.jsx';
 import { CodeRunContext, useCodeRun } from '../../components/CodeRun.jsx';
@@ -912,11 +912,34 @@ export function CourseStudy({ courseId, user }) {
   );
   const onReport = useMemo(() => (selected ? report(selected.id) : null), [report, selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (course.error) return <ErrorBox error={course.error} onRetry={course.reload} />;
+  if (course.error) {
+    return (
+      <LoadError
+        error={course.error}
+        onRetry={course.reload}
+        missingTitle="找不到這門課"
+        missingText={isStudent ? '這門課可能已被移除或尚未發布，也可能你還沒有加入。' : '這門課可能已被移除，或你沒有權限查看。'}
+        action={
+          <Link to="/courses" className="btn btn-primary">
+            回課程列表
+          </Link>
+        }
+      />
+    );
+  }
   if (course.loading || videos.loading) return <Spinner />;
 
   const watchedCount = list.filter((v) => v.watched).length;
   const watchedPct = list.length ? Math.round((watchedCount / list.length) * 100) : 0;
+  const studyTabs = [
+    ['transcript', '逐字稿'],
+    ['announcements', '課程公告', announcements.data?.length],
+    ['about', '課程介紹'],
+    ...(hasPractice ? [['practice', '程式練習']] : []),
+    ...(showFaq ? [['faq', '常見問題', faqCount]] : []),
+    ...(isStudent ? [['ask', '問老師']] : []),
+  ];
+  const focusTab = studyTabs.some(([value]) => value === tab) ? tab : 'transcript';
   return (
     <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}`}>
       <ErrorBox error={videos.error} onRetry={videos.reload} />
@@ -970,16 +993,9 @@ export function CourseStudy({ courseId, user }) {
               </Empty>
             </div>
           )}
-          <div className="tabs" role="tablist" ref={tabsRef}>
-            {[
-              ['transcript', '逐字稿'],
-              ['announcements', '課程公告', announcements.data?.length],
-              ['about', '課程介紹'],
-              ...(hasPractice ? [['practice', '程式練習']] : []),
-              ...(showFaq ? [['faq', '常見問題', faqCount]] : []),
-              ...(isStudent ? [['ask', '問老師']] : []),
-            ].map(([value, label, count]) => (
-              <button key={value} type="button" role="tab" aria-selected={tab === value} className={`tab${tab === value ? ' tab-active' : ''}`} onClick={() => setTab(value)}>
+          <div className="tabs" role="tablist" aria-label="學習內容" ref={tabsRef} onKeyDown={onTabListKeyDown}>
+            {studyTabs.map(([value, label, count]) => (
+              <button key={value} type="button" role="tab" aria-selected={tab === value} tabIndex={focusTab === value ? 0 : -1} className={`tab${tab === value ? ' tab-active' : ''}`} onClick={() => setTab(value)}>
                 {label}
                 {count ? <span className="tab-count">{count}</span> : null}
               </button>

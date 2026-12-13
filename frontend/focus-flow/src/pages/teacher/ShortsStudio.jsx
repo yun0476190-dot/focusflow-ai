@@ -12,7 +12,7 @@ import {
   SCRIPT_STATUS_LABELS,
 } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
-import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
+import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, FileDrop, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
 import { ShortMaker } from './ShortMaker.jsx';
 
 /* ------------------------------------------------------------------ topics */
@@ -684,7 +684,7 @@ function UploadAssetModal({ open, onClose, courseId, scripts, onCreated }) {
     >
       <form id="asset-form" className="stack" onSubmit={submit}>
         <Field label="影片檔（直式 9:16，MP4 / MOV / MKV / WebM）" required hint="自己拍攝或剪輯的影片。也可以在已核准的腳本按「用腳本製作影片」，直接在網頁上產生。">
-          {(id) => <input id={id} type="file" className="input" accept={SHORT_FILE_TYPES} onChange={(e) => setForm({ ...form, file: e.target.files[0] || null })} />}
+          {(id) => <FileDrop id={id} accept={SHORT_FILE_TYPES} icon="film" files={form.file} hint="直式 9:16" onFiles={(file) => setForm((f) => ({ ...f, file }))} />}
         </Field>
         <Field label="來源腳本" hint="只列出已核准的腳本；選擇後標題預設為腳本標題">
           {(id) => (

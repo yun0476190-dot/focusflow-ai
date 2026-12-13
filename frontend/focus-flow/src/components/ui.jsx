@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
-import { statusTone } from '../lib/format.js';
+import { formatBytes, statusTone } from '../lib/format.js';
 
 export function Button({ variant = 'secondary', size, icon, loading = false, children, className = '', disabled, type = 'button', ...rest }) {
   return (
@@ -43,6 +43,23 @@ export function ErrorBox({ error, onRetry }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * Error for a page's main record. Not found / no access gets a way out (action) instead of a
+ * retry that cannot help; anything else is the usual ErrorBox with 重試.
+ */
+export function LoadError({ error, onRetry, missingTitle = '找不到這個頁面', missingText, action }) {
+  if (error && [403, 404].includes(error.status)) {
+    return (
+      <div className="card">
+        <Empty icon="search" title={missingTitle} action={action}>
+          {missingText}
+        </Empty>
+      </div>
+    );
+  }
+  return <ErrorBox error={error} onRetry={onRetry} />;
 }
 
 export function Alert({ tone = 'info', children, icon }) {
@@ -266,15 +283,33 @@ export function useConfirm() {
   return useContext(ConfirmContext);
 }
 
-export function Tabs({ tabs, value, onChange }) {
+/**
+ * Arrow keys / Home / End move between the tabs of a tablist and open the one reached
+ * (WAI-ARIA tabs pattern); only the open tab is in the Tab order.
+ */
+export function onTabListKeyDown(event) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]:not(:disabled)')];
+  const index = tabs.indexOf(document.activeElement);
+  if (index < 0) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+}
+
+export function Tabs({ tabs, value, onChange, label }) {
+  const focusable = tabs.some((tab) => tab.value === value) ? value : tabs[0]?.value;
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs" role="tablist" aria-label={label} onKeyDown={onTabListKeyDown}>
       {tabs.map((tab) => (
         <button
           key={tab.value}
           type="button"
           role="tab"
           aria-selected={value === tab.value}
+          tabIndex={focusable === tab.value ? 0 : -1}
           className={`tab${value === tab.value ? ' tab-active' : ''}`}
           onClick={() => onChange(tab.value)}
         >
@@ -315,5 +350,83 @@ export function CopyButton({ text, label = '複製' }) {
     >
       {label}
     </Button>
+  );
+}
+
+/** Whether a file fits an <input accept> list (".srt,video/*"): dropped files skip the picker's filter. */
+export function acceptsFile(file, accept) {
+  if (!accept) return true;
+  const name = (file.name || '').toLowerCase();
+  const type = (file.type || '').toLowerCase();
+  return accept
+    .split(',')
+    .map((rule) => rule.trim().toLowerCase())
+    .filter(Boolean)
+    .some((rule) => (rule.startsWith('.') ? name.endsWith(rule) : rule.endsWith('/*') ? type.startsWith(rule.slice(0, -1)) : type === rule));
+}
+
+/**
+ * File picker that also takes drag and drop. The real <input type="file"> covers the zone, so a
+ * click, the keyboard and a <label htmlFor> all still work; the chosen files live in the parent's
+ * state (files / onFiles), which a form reset clears along with the input.
+ */
+export function FileDrop({ id, accept, multiple = false, files, onFiles, hint, compact = false, icon = 'upload', disabled = false, 'aria-label': ariaLabel }) {
+  const [over, setOver] = useState(false);
+  const [rejected, setRejected] = useState(null);
+  const input = useRef(null);
+  const list = (Array.isArray(files) ? files : [files]).filter(Boolean);
+  const take = (fileList) => {
+    const all = [...(fileList || [])];
+    const ok = all.filter((file) => acceptsFile(file, accept));
+    setRejected(all.length > ok.length ? all.filter((file) => !ok.includes(file)).map((f) => f.name).join('、') : null);
+    if (ok.length) onFiles(multiple ? ok : ok[0]);
+  };
+  const clear = () => {
+    if (input.current) input.current.value = '';
+    setRejected(null);
+    onFiles(multiple ? [] : null);
+  };
+  return (
+    <div className="filedrop-wrap">
+      <div className="filedrop-box">
+        <div
+          className={`filedrop${over ? ' over' : ''}${list.length ? ' has-files' : ''}${compact ? ' filedrop-compact' : ''}${disabled ? ' disabled' : ''}`}
+          onDragOver={(event) => {
+            if (disabled) return;
+            event.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setOver(false);
+            if (!disabled) take(event.dataTransfer?.files);
+          }}
+        >
+          <input ref={input} id={id} type="file" className="filedrop-input" accept={accept} multiple={multiple} disabled={disabled} aria-label={ariaLabel} onChange={(event) => take(event.target.files)} />
+          <span className="filedrop-icon" aria-hidden="true">
+            <Icon name={list.length ? 'check' : icon} size={compact ? 17 : 22} />
+          </span>
+          <span className="filedrop-text">
+            {list.length ? (
+              <strong>{multiple ? `已選 ${list.length} 個檔案` : list[0].name}</strong>
+            ) : (
+              <span>
+                <strong>拖曳檔案到這裡</strong>，或<span className="filedrop-link">點此選擇</span>
+              </span>
+            )}
+            <span className="filedrop-hint">
+              {list.length ? (multiple ? list.map((f) => f.name).join('、') : `${formatBytes(list[0].size)} · 點一下可更換`) : hint}
+            </span>
+          </span>
+        </div>
+        {list.length ? (
+          <button type="button" className="filedrop-clear" onClick={clear} aria-label="清除選擇的檔案" title="清除">
+            <Icon name="x" size={15} />
+          </button>
+        ) : null}
+      </div>
+      {rejected ? <p className="field-msg">不支援的檔案格式：{rejected}</p> : null}
+    </div>
   );
 }

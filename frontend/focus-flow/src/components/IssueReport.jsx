@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_SEVERITY_LABELS } from '../lib/format.js';
-import { Button, Field, Modal, useToast } from './ui.jsx';
+import { Button, Field, FileDrop, Modal, useToast } from './ui.jsx';
 
 const MAX_FILES = 3;
 const MAX_DESCRIPTION = 2000;
@@ -94,14 +94,15 @@ export function IssueReportLauncher() {
           </Field>
           <Field label={`截圖（最多 ${MAX_FILES} 張，JPG / PNG / WebP）`}>
             {(id) => (
-              <input
+              <FileDrop
                 id={id}
-                type="file"
-                className="input"
-                accept="image/jpeg,image/png,image/webp"
+                compact
                 multiple
-                onChange={(e) => {
-                  const chosen = [...e.target.files];
+                icon="upload"
+                accept="image/jpeg,image/png,image/webp"
+                files={files}
+                hint="可以直接拖曳截圖進來"
+                onFiles={(chosen) => {
                   if (chosen.length > MAX_FILES) setError(`最多只能附 ${MAX_FILES} 張截圖`);
                   setFiles(chosen.slice(0, MAX_FILES));
                 }}

@@ -14,7 +14,7 @@ import {
   PROCESSING_LABELS,
 } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
-import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, Meter, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
+import { Alert, Badge, Button, Card, Empty, ErrorBox, Field, FileDrop, LoadError, Meter, Modal, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
 import { CourseFormFields, useTeachers } from './Courses.jsx';
 import { forgetSandbox } from '../../lib/sandbox.js';
 import { AnnouncementsTab, JoinCodeCard, RatingsTab, StudentQuestionsTab, TranscriptEditor } from './CourseExtras.jsx';
@@ -246,24 +246,22 @@ function SingleUpload({ courseId, maxMb, onDone }) {
     }
   };
   return (
-    <Card title="上傳影片檔" subtitle={`MP4 / MOV / WebM / MKV，單檔 ≤ ${maxMb || 500} MB`}>
+    <Card title="上傳影片檔" subtitle="上傳後會自動轉成逐字稿並建立 AI 索引，完成後學生就能提問">
       <form className="stack" onSubmit={submit}>
         <Field label="影片檔" required>
           {(id) => (
-            <input
+            <FileDrop
               id={id}
-              type="file"
-              className="input"
               accept="video/*,.mkv"
-              onChange={(e) => {
-                const file = e.target.files[0] || null;
-                setForm((f) => ({ ...f, file, title: f.title || (file ? file.name.replace(/\.[^.]+$/, '') : '') }));
-              }}
+              icon="video"
+              files={form.file}
+              hint={`MP4 / MOV / WebM / MKV，單檔 ≤ ${maxMb || 500} MB`}
+              onFiles={(file) => setForm((f) => ({ ...f, file, title: f.title || (file ? file.name.replace(/\.[^.]+$/, '') : '') }))}
             />
           )}
         </Field>
         <Field label="字幕檔（選填）" hint="附上 .srt / .vtt 字幕會直接使用字幕建立逐字稿，省去語音辨識時間">
-          {(id) => <input id={id} type="file" className="input" accept=".srt,.vtt" onChange={(e) => setForm({ ...form, subtitle: e.target.files[0] || null })} />}
+          {(id) => <FileDrop id={id} compact accept=".srt,.vtt" icon="list" files={form.subtitle} hint=".srt / .vtt" onFiles={(subtitle) => setForm((f) => ({ ...f, subtitle }))} />}
         </Field>
         <Field label="標題">
           {(id) => <input id={id} className="input" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
@@ -326,7 +324,7 @@ function LinkVideo({ courseId, onDone }) {
           {(id) => <input id={id} className="input" type="url" required placeholder="https://youtu.be/..." value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />}
         </Field>
         <Field label="字幕檔（選填）" hint="附上 .srt / .vtt 字幕會直接用字幕建立逐字稿，不必下載影片與語音辨識；線上免費主機只能用這種方式處理">
-          {(id) => <input id={id} type="file" className="input" accept=".srt,.vtt" onChange={(e) => setForm({ ...form, subtitle: e.target.files[0] || null })} />}
+          {(id) => <FileDrop id={id} compact accept=".srt,.vtt" icon="list" files={form.subtitle} hint=".srt / .vtt" onFiles={(subtitle) => setForm((f) => ({ ...f, subtitle }))} />}
         </Field>
         <Field label="標題">
           {(id) => <input id={id} className="input" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
@@ -447,14 +445,14 @@ function BatchUpload({ courseId, maxFiles, onDone }) {
   return (
     <Card title="批次上傳" subtitle={`一次最多 ${maxFiles} 支，依序處理；處理狀態每 3 秒更新`}>
       <form className="stack" onSubmit={submit}>
-        <input
-          type="file"
-          className="input"
+        <FileDrop
           accept="video/*,.mkv"
           multiple
+          icon="video"
           aria-label="選擇多個影片檔"
-          onChange={(e) => {
-            const chosen = [...e.target.files];
+          files={files}
+          hint="可一次選取多個檔案（MP4 / MOV / WebM / MKV）"
+          onFiles={(chosen) => {
             setFiles(chosen);
             setTitles(chosen.map((f) => f.name.replace(/\.[^.]+$/, '')));
           }}
@@ -988,7 +986,7 @@ function AiSettingsCard({ course, onSaved }) {
   return (
     <Card title="AI 助教">
       <label className="check">
-        <input type="checkbox" checked={course.aiGeneralAnswers !== false} disabled={busy} onChange={toggle} />
+        <input type="checkbox" role="switch" className="switch" checked={course.aiGeneralAnswers !== false} disabled={busy} onChange={toggle} />
         <span>
           影片沒講、但屬於這門課的問題，AI 可以用一般知識回答
           <span className="muted small block">回答開頭會註明「課程影片沒有提到」，並標示「一般知識」。關閉後只根據影片內容回答；與課程無關或課務問題（考試、作業）一律不回答，學生可以按「問老師」轉給你。</span>
@@ -1123,7 +1121,21 @@ export function CourseManage({ courseId, user }) {
   useDocumentTitle(course.data?.title);
 
   if (course.loading) return <Spinner />;
-  if (course.error) return <ErrorBox error={course.error} onRetry={course.reload} />;
+  if (course.error) {
+    return (
+      <LoadError
+        error={course.error}
+        onRetry={course.reload}
+        missingTitle="找不到這門課"
+        missingText="這門課可能已被刪除，或不是你授課的課程。"
+        action={
+          <Link to={listPath} className="btn btn-primary">
+            回課程列表
+          </Link>
+        }
+      />
+    );
+  }
   const c = course.data;
   const list = videos.data || [];
   const processing = list.filter(isBusy).length;

@@ -65,6 +65,10 @@ export function StudentHome({ user }) {
   const line = useAsync(() => api.line.status(), []);
   const data = stats.data;
   const next = data ? pickContinueCourse(data.courses, data.recentQuestions) : null;
+  // Recent windows as the backend counted them (watch.days; one daily entry per day asked).
+  const days = data?.watch?.days || 7;
+  const askDays = data?.questions?.daily?.length || days;
+  const recentAsked = (data?.questions?.daily || []).reduce((sum, day) => sum + (day.count || 0), 0);
 
   return (
     <>
@@ -76,10 +80,10 @@ export function StudentHome({ user }) {
         <>
           {next ? <ContinueCard course={next} /> : null}
           <div className="stats-grid">
-            <StatTile icon="book" label="修課數" value={data.courseCount} />
-            <StatTile icon="chart" label="平均進度" value={`${data.averageProgress}%`} />
-            <StatTile icon="video" label="已看完影片" value={data.watchedVideos} hint={`近 30 天觀看 ${formatDuration(data.watch?.watchSeconds || 0)}`} />
-            <StatTile icon="chat" label="今日剩餘提問" value={quotaText(data.quota)} hint="網站與 LINE 合併計算，台北時間午夜重置" />
+            <StatTile icon="clock" label={`近 ${days} 天觀看`} value={formatDuration(data.watch?.watchSeconds || 0)} hint={`開啟影片 ${data.watch?.videoOpens || 0} 次`} />
+            <StatTile icon="video" label="已看完影片" value={data.watchedVideos} hint={`${data.courseCount} 門課・平均進度 ${data.averageProgress}%`} />
+            <StatTile icon="chat" label={`近 ${askDays} 天提問`} value={recentAsked} hint={`累計 ${data.questions?.total ?? 0} 題`} />
+            <StatTile icon="sparkle" label="今日剩餘提問" value={quotaText(data.quota)} hint="網站與 LINE 合併計算，台北時間午夜重置" />
           </div>
           <div className="grid-2 gap-lg">
             <Card title="課程進度" actions={<Link to="/courses" className="link">全部課程</Link>}>

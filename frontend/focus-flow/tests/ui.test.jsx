@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DailyQuestionsChart, RankBars } from '../src/components/Charts.jsx';
-import { FeedbackProvider } from '../src/components/ui.jsx';
+import { acceptsFile, FeedbackProvider, FileDrop, Tabs } from '../src/components/ui.jsx';
 import { Markdown } from '../src/components/Markdown.jsx';
 import App from '../src/App.jsx';
 import { LineSimulator } from '../src/pages/student/LineSimulator.jsx';
@@ -233,5 +233,57 @@ describe('picking up where the student left off', () => {
   test('a course keeps the same cover color', () => {
     expect(courseHue('6b1d246da8fde4eef78daa24')).toBe(courseHue('6b1d246da8fde4eef78daa24'));
     expect(typeof courseHue('')).toBe('number');
+  });
+});
+
+describe('file drop', () => {
+  test('accept rules cover extensions and MIME wildcards', () => {
+    const mp4 = new File(['x'], 'lecture.mp4', { type: 'video/mp4' });
+    const srt = new File(['x'], 'lecture.SRT', { type: '' });
+    expect(acceptsFile(mp4, 'video/*,.mkv')).toBe(true);
+    expect(acceptsFile(srt, '.srt,.vtt')).toBe(true);
+    expect(acceptsFile(mp4, '.srt,.vtt')).toBe(false);
+    expect(acceptsFile(mp4, undefined)).toBe(true);
+  });
+
+  test('a single-file zone hands over the file itself and shows its name', () => {
+    const onFiles = vi.fn();
+    const file = new File(['abc'], '第 4 講.mp4', { type: 'video/mp4' });
+    const { container, rerender } = render(<FileDrop accept="video/*" files={null} onFiles={onFiles} aria-label="影片檔" />);
+    fireEvent.change(screen.getByLabelText('影片檔'), { target: { files: [file] } });
+    expect(onFiles).toHaveBeenCalledWith(file);
+    rerender(<FileDrop accept="video/*" files={file} onFiles={onFiles} aria-label="影片檔" />);
+    expect(container.textContent).toContain('第 4 講.mp4');
+    fireEvent.click(screen.getByRole('button', { name: '清除選擇的檔案' }));
+    expect(onFiles).toHaveBeenLastCalledWith(null);
+  });
+
+  test('a dropped file of the wrong type is refused with a message', () => {
+    const onFiles = vi.fn();
+    const { container } = render(<FileDrop accept=".srt,.vtt" files={null} onFiles={onFiles} aria-label="字幕檔" />);
+    fireEvent.drop(container.querySelector('.filedrop'), { dataTransfer: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] } });
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(screen.getByText('不支援的檔案格式：clip.mp4')).toBeTruthy();
+  });
+});
+
+describe('tabs', () => {
+  test('arrow keys move to the next tab and open it; only the open tab is tabbable', () => {
+    const onChange = vi.fn();
+    const tabs = [
+      { value: 'a', label: '影片' },
+      { value: 'b', label: '上傳' },
+      { value: 'c', label: '學生' },
+    ];
+    render(<Tabs tabs={tabs} value="a" onChange={onChange} />);
+    const [first, , last] = screen.getAllByRole('tab');
+    expect(first.tabIndex).toBe(0);
+    expect(last.tabIndex).toBe(-1);
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
   });
 });

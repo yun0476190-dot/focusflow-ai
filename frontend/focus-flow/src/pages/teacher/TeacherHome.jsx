@@ -3,7 +3,7 @@ import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle } from '../../lib/hooks.js';
 import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { COURSE_STATUS_LABELS, formatDuration, formatPercent, formatRelative } from '../../lib/format.js';
-import { Badge, Button, Card, Empty, ErrorBox, Meter, PageHeader, Spinner, StatTile, useToast } from '../../components/ui.jsx';
+import { Badge, Button, Card, Empty, ErrorBox, LoadError, Meter, PageHeader, Spinner, StatTile, useToast } from '../../components/ui.jsx';
 import { DailyQuestionsChart, RankBars } from '../../components/Charts.jsx';
 
 function QuestionTiles({ questions }) {
@@ -60,7 +60,21 @@ function ExportButton({ label, run }) {
 function CourseDetail({ courseId }) {
   const stats = useAsync(() => api.stats.teacher(courseId), [courseId]);
   if (stats.loading) return <Spinner />;
-  if (stats.error) return <ErrorBox error={stats.error} onRetry={stats.reload} />;
+  if (stats.error) {
+    return (
+      <LoadError
+        error={stats.error}
+        onRetry={stats.reload}
+        missingTitle="找不到這門課"
+        missingText="這門課可能已被刪除，或不是你授課的課程。"
+        action={
+          <Button variant="primary" onClick={() => setQueryParam('course', null)}>
+            回全部課程
+          </Button>
+        }
+      />
+    );
+  }
   const d = stats.data;
   return (
     <>
