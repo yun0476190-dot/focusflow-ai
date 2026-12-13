@@ -26,6 +26,13 @@ module.exports = [
   ['PUT', '/api/auth/me/avatar', 'Auth', 'user', '上傳頭貼（multipart: avatar，≤1 MiB，檢查實際格式）', 'multipart'],
   ['GET', '/api/auth/me/avatar', 'Auth', 'user', '取得頭貼圖片'],
 
+  // focus
+  ['GET', '/api/focus', 'Focus', 'student', '專注與打卡總覽'],
+  ['POST', '/api/focus/start', 'Focus', 'student', '開始專注', { minutes: 25, label: '複習' }],
+  ['POST', '/api/focus/finish', 'Focus', 'student', '完成或放棄', { abandon: false }],
+  ['POST', '/api/focus/check-in', 'Focus', 'student', '今日打卡'],
+  ['PUT', '/api/focus/nag', 'Focus', 'student', '開關提醒', { enabled: true }],
+
   // LINE
   ['GET', '/api/line/webhook', 'LINE', 'public', 'Webhook 探測'],
   ['POST', '/api/line/webhook', 'LINE', 'line', 'LINE Messaging API webhook（簽章驗證後立即回 200，非同步處理）'],

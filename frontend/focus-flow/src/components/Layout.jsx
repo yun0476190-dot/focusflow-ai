@@ -12,6 +12,7 @@ export const NAV = {
   student: [
     { to: '/', label: '學習總覽', icon: 'home' },
     { to: '/courses', label: '我的課程', icon: 'book' },
+    { to: '/focus', label: '專注打卡', icon: 'list' },
     { to: '/line', label: 'LINE 助教', icon: 'line' },
     { to: '/shorts', label: '短影片牆', icon: 'film' },
   ],
@@ -96,6 +97,7 @@ function NotificationBell() {
     else if (item.source === 'course_announcement' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=announcements`);
     else if (item.source === 'student_question' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=questions`);
     else if (item.source === 'teacher_reply' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=ask`);
+    else if (item.source === 'study_reminder') navigate('/focus');
     else if (item.scriptId) navigate('/studio');
   };
 
