@@ -35,11 +35,13 @@ function parseRange(header, size) {
   return { start, end };
 }
 
-/** Streams a local media file with HTTP Range support (206 / 416), for <video> seeking. */
-async function sendFileWithRange(req, res, filePath) {
-  const { size } = await fs.promises.stat(filePath);
+/**
+ * Answers a media request for `size` bytes with HTTP Range support (206 / 416), for <video>
+ * seeking. `open(start, end)` returns a readable over the inclusive byte range [start, end].
+ */
+function sendWithRange(req, res, { size, contentType, open, source }) {
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Type', mimeTypeOf(filePath));
+  res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', 'private, max-age=0, no-store');
   let start = 0;
   let end = size - 1;
@@ -61,13 +63,24 @@ async function sendFileWithRange(req, res, filePath) {
     res.end();
     return;
   }
-  const stream = fs.createReadStream(filePath, { start, end });
+  const stream = open(start, end);
   stream.on('error', (error) => {
-    logger.error('file_stream_failed', { filePath, error: error.message });
+    logger.error('file_stream_failed', { source, error: error.message });
     res.destroy(error);
   });
   res.on('close', () => stream.destroy());
   stream.pipe(res);
 }
 
-module.exports = { sendFileWithRange, parseRange, mimeTypeOf };
+/** Streams a local media file with HTTP Range support. */
+async function sendFileWithRange(req, res, filePath) {
+  const { size } = await fs.promises.stat(filePath);
+  sendWithRange(req, res, {
+    size,
+    contentType: mimeTypeOf(filePath),
+    open: (start, end) => fs.createReadStream(filePath, { start, end }),
+    source: filePath,
+  });
+}
+
+module.exports = { sendWithRange, sendFileWithRange, parseRange, mimeTypeOf };

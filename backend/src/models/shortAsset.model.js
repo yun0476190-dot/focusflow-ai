@@ -39,6 +39,10 @@ const shortAssetSchema = new Schema(
     jobId: { type: String, trim: true, default: null },
     sourceScriptId: { type: Schema.Types.ObjectId, ref: 'ShortScript', default: null, index: true },
     sourceVersionNo: { type: Number, default: null, min: 1 },
+    // The video lives in GridFS (bucket shortFiles, see shortFileStore.service). filePath is
+    // only set on older assets whose file was kept on the host's disk.
+    fileId: { type: Schema.Types.ObjectId, default: null },
+    fileSize: { type: Number, default: null, min: 0 },
     filePath: { type: String, trim: true, default: null },
     fileName: { type: String, trim: true, default: null },
     disclosure: {

@@ -65,6 +65,9 @@ async function stopServer() {
 
 async function resetDb() {
   await Promise.all(Object.values(models).map((model) => model.deleteMany({})));
+  // GridFS bucket for short videos: plain collections, not a model.
+  const db = require('mongoose').connection.db;
+  await Promise.all(['shortFiles.files', 'shortFiles.chunks'].map((name) => db.collection(name).deleteMany({})));
   if (typeof resetLoginThrottle === 'function') resetLoginThrottle();
   resetJoinThrottle();
 }
@@ -170,6 +173,7 @@ module.exports = {
   stopServer,
   resetDb,
   call,
+  baseUrl: () => base,
   createUser,
   createCourse,
   enroll,

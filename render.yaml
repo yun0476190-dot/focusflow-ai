@@ -55,7 +55,8 @@ services:
         value: console
       - key: YOUTUBE_UPLOAD_MODE
         value: disabled
-      # The free instance has a small ephemeral disk: uploaded files vanish when it sleeps.
+      # The free instance has a small ephemeral disk: uploaded course videos vanish when it
+      # restarts. Shorts are stored in MongoDB (GridFS), so they survive.
       - key: MAX_VIDEO_SIZE_MB
         value: "100"
       # Ping our own URL every 10 minutes so the free service never spins down (no ~1 min

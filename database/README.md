@@ -23,7 +23,8 @@ FocusFlow AI 使用單一 MongoDB 資料庫（預設名稱 `focusflow`）。後�
 | `announcements` | 教師對單一課程發布的公告（撤回時一併刪除已送出的通知） | `{courseId, createdAt}` |
 | `line_bind_tokens` | 10 分鐘一次性綁定碼 | `expiresAt` TTL |
 | `shortscripts` | 短影片腳本、凍結證據 E1..En、版本 | `{courseId, topicKey}` 唯一 |
-| `shortassets` | 短影片成品、審核世代、YouTube 狀態 | `{courseId, status, youtubeAvailability, publishedAt}` |
+| `shortassets` | 短影片成品、審核世代、YouTube 狀態；影片檔在 GridFS（`fileId`、`fileSize`），舊資料可能只有主機上的 `filePath` | `{courseId, status, youtubeAvailability, publishedAt}` |
+| `shortFiles.files`、`shortFiles.chunks` | 短影片影片檔（GridFS bucket `shortFiles`，每塊 255 KB；`metadata.contentType` 為影片格式），更換檔案時刪除舊檔 | GridFS 預設 `{filename, uploadDate}`、`{files_id, n}` 唯一 |
 | `feedbacks`、`feedbackattachments` | 問題回報與截圖 | `{status, createdAt}` |
 | `avatars` | 使用者頭貼（二進位） | `userId` 唯一 |
 

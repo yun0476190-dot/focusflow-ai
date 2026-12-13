@@ -367,7 +367,7 @@ function AssetPreview({ asset }) {
   }
   if (error) return <div className="short-frame short-error">{error}</div>;
   if (!src) return <div className="short-frame short-error">{asset.playback?.type === 'none' ? '沒有可播放的檔案' : <span className="spinner" />}</div>;
-  return <video className="short-frame" src={src} controls playsInline />;
+  return <video className="short-frame" src={src} controls playsInline onError={() => setError('影片檔無法播放，可能已遺失：請封存後重新上傳。')} />;
 }
 
 /** Same formats as the server accepts (upload.middleware SHORT_VIDEO_EXTENSIONS). */

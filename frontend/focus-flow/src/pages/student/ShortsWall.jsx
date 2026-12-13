@@ -5,6 +5,8 @@ import { formatRelative } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
 import { Button, Empty, ErrorBox, PageHeader, Spinner } from '../../components/ui.jsx';
 
+const SHORT_UNPLAYABLE = '這支短影片目前無法播放，請稍後再試或告訴老師。';
+
 function ShortPlayer({ item }) {
   const [src, setSrc] = useState(null);
   const [error, setError] = useState(null);
@@ -33,7 +35,7 @@ function ShortPlayer({ item }) {
   }
   if (error) return <div className="short-frame short-error">{error}</div>;
   if (!src) return <div className="short-frame short-error"><span className="spinner" /></div>;
-  return <video className="short-frame" src={src} controls autoPlay playsInline />;
+  return <video className="short-frame" src={src} controls autoPlay playsInline onError={() => setError(SHORT_UNPLAYABLE)} />;
 }
 
 export function ShortsWall() {

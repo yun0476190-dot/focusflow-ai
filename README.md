@@ -100,9 +100,9 @@ pip install -r requirements.txt
 ## 測試
 
 ```bash
-cd backend && npm test                                  # 159 項：API、存取控制、問答流程、標準問答題庫門檻、混合檢索與錯字更正、問老師（轉 AI 回答與直接提問）、老師認證答案（模糊比對、其他問法、不扣次數、相似問題建議、學生端常見問題、撤下與恢復）、SQL 沙盒（記憶體／時間上限、禁止的指令）與 AI 的 SQL 執行修正、課程與單講重點整理、LINE、短影片（含 AI 配音的快取、額度、Gemini 模型備援與音訊格式，以及沒有 YouTube 時只發布到站內）、逐字稿修正、回答評價、課程公告、邀請碼、CSV 匯出、觀看進度與續播、登入失效、CSP、OpenAPI 文件一致性、真實 Pipeline 端對端
+cd backend && npm test                                  # 170 項：API、存取控制、問答流程、標準問答題庫門檻、混合檢索與錯字更正、問老師（轉 AI 回答與直接提問）、老師認證答案（模糊比對、其他問法、不扣次數、相似問題建議、學生端常見問題、撤下與恢復）、SQL 沙盒（記憶體／時間上限、禁止的指令）與 AI 的 SQL 執行修正、課程與單講重點整理、LINE、短影片（含 AI 配音的快取、額度、Gemini 模型備援與音訊格式、沒有 YouTube 時只發布到站內，以及影片檔存在資料庫、檔案遺失時從短影片牆隱藏）、逐字稿修正、回答評價、課程公告、邀請碼、CSV 匯出、觀看進度與續播、登入失效、CSP、OpenAPI 文件一致性、真實 Pipeline 端對端
 cd backend && npm run eval                              # 標準問答題庫報告（57 題，見下方「AI 助教的回答品質」）
-cd frontend/focus-flow && npm test && npm run build     # 56 項：API 客戶端（含 CSV 下載）、路由、圖表、登入流程、Markdown 解析與顯示、可執行的程式碼區塊、問老師與常見問題分頁、觀看區間追蹤、AI 助教建議問題、短影片畫面時間軸（含跟著 AI 配音長度）與錄製格式
+cd frontend/focus-flow && npm test && npm run build     # 63 項：API 客戶端（含 CSV 下載）、路由、圖表、登入流程、Markdown 解析與顯示、可執行的程式碼區塊、問老師與常見問題分頁、觀看區間追蹤、AI 助教建議問題、短影片畫面時間軸（含跟著 AI 配音長度）與錄製格式
 cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字幕匯入、正規化、與 JS 的嵌入向量一致性
 ```
 
@@ -128,7 +128,7 @@ cd STT_Whisper && python -m unittest discover -s tests  # 11 項：切段、字�
 | 限制 | 影響 | 對策 |
 |---|---|---|
 | 閒置 15 分鐘會休眠 | 下一次開啟要等約 1 分鐘 | `render.yaml` 已設 `KEEP_AWAKE=true`：服務每 10 分鐘連一次自己的網址，不會休眠。代價是整個月都在執行（約 744 小時，免費額度每月 750 小時），同一個 Render 帳號只夠一個服務這樣做 |
-| 硬碟不保存 | 上傳的影片檔在休眠或重新部署後消失（逐字稿與問答在 Atlas，不受影響） | 用「以網址新增」加入 YouTube 影片 |
+| 硬碟不保存 | 上傳的課程影片檔在休眠或重新部署後消失（逐字稿與問答在 Atlas，不受影響；短影片存在 Atlas，也不受影響） | 課程影片用「以網址新增」加入 YouTube 影片 |
 | 沒有 Whisper 語音辨識 | 影片必須附 .srt / .vtt 字幕才能建立逐字稿 | 「以網址新增」與「上傳影片檔」都可以附字幕 |
 | `MAIL_TRANSPORT=console` | 忘記密碼的驗證碼只寫在 Render 的 Logs | 需要時改設 SMTP（見 `.env.example`） |
 | Gemini 免費模型常「experiencing high demand」 | 個別提問變慢或失敗 | 自動依序改用 `ANSWER_FALLBACK_MODELS`；全部失敗時直接摘錄逐字稿回答（標示「AI 助教目前忙碌」，不寫入 FAQ 快取）；找不到可摘錄的片段才回報錯誤，且不扣提問次數 |
@@ -215,7 +215,7 @@ LINE 助教：尚未設定時，學生的「LINE 助教」頁面會出現「LINE
    - 自己拍攝或剪輯直式（9:16）影片，上傳 MP4／MOV／MKV／WebM，並勾選 AI 輔助揭露與出鏡同意。
 5. 成品審核三步驟（預覽、逐項檢查、決定），審核時可展開「來源腳本」對照影片內容；核准後發布：沒有設定 YouTube 上傳時只發布到站內短影片牆（學生在網站上觀看，影片從伺服器串流）；有設定時可選「短影片牆＋上傳 YouTube」或「只發布到站內」。退回時需註明原因，換檔（或「用腳本重新製作」）後要重新審核。
 
-本機測試：不需要 YouTube，核准後就能發布到站內短影片牆。示範資料的「外來鍵的作用是什麼？」可以走完整個流程（用腳本製作影片需要電腦版 Chrome、Edge 或 Firefox）。AI 配音要在 `backend/.env` 填入 `GEMINI_API_KEY`；只想測流程可設 `SHORT_VOICE_PROVIDER=mock`（用提示音代替語音）。免費主機（Render）重新部署時會清掉上傳的檔案，只發布到站內的短影片也會一起消失，需要長期保存請設定 YouTube 上傳。
+本機測試：不需要 YouTube，核准後就能發布到站內短影片牆。示範資料的「外來鍵的作用是什麼？」可以走完整個流程（用腳本製作影片需要電腦版 Chrome、Edge 或 Firefox）。AI 配音要在 `backend/.env` 填入 `GEMINI_API_KEY`；只想測流程可設 `SHORT_VOICE_PROVIDER=mock`（用提示音代替語音）。短影片檔存在 MongoDB（GridFS，`shortFiles` bucket），免費主機（Render）重新部署也不會消失；改版前上傳、存在主機硬碟上的舊短影片若檔案已被清掉，會自動從短影片牆隱藏，老師可封存後重新上傳。Atlas 免費方案共 512 MB，一支一分鐘的短影片約 30 MB，請把不用的短影片封存或改發布到 YouTube。
 
 **程式練習與實際執行**（課程設定「程式練習」）：
 

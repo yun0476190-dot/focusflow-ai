@@ -1,6 +1,5 @@
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const ShortAsset = require('../models/shortAsset.model');
 const ShortScript = require('../models/shortScript.model');
@@ -19,7 +18,7 @@ const { AppError, badRequest, conflict, notFound, forbidden } = require('../util
 const { assertObjectId, sameId } = require('../utils/objectId');
 const { truncate } = require('../utils/textEncoding');
 const { encodeCursor, decodeCursor, beforeCursorFilter, clampLimit } = require('../utils/cursor');
-const { sendFileWithRange, mimeTypeOf } = require('../utils/rangeStream');
+const { mimeTypeOf } = require('../utils/rangeStream');
 const logger = require('../utils/logger');
 const { loadCourse, assertCanManageCourse, canManageCourse, canAccessCourse, isStudent, isAdmin, listAccessibleCourseIdsForStudent } = require('./courseAccess.service');
 const { inspectVideoContainer } = require('./mediaIntegrity.service');
@@ -27,6 +26,7 @@ const { removeFileQuietly } = require('./video.service');
 const { notifyShortAssetRejected } = require('./notification.service');
 const youtubeUpload = require('./youtubeUpload.service');
 const mediaToken = require('./mediaToken.service');
+const fileStore = require('./shortFileStore.service');
 const { decodeOriginalName } = require('../middleware/upload.middleware');
 
 const A = SHORT_ASSET_STATUSES;
@@ -51,7 +51,7 @@ function presentAsset(asset, { forStudent = false } = {}) {
     publishedAt: asset.publishedAt,
     // Where the wall plays it: YouTube, or this server's copy ('site', also mock YouTube uploads).
     publishedTo: asset.publishedAt ? (realYoutube ? 'youtube' : 'site') : null,
-    playback: realYoutube ? { type: 'youtube', youtubeVideoId: realYoutube } : asset.filePath ? { type: 'local' } : { type: 'none' },
+    playback: realYoutube ? { type: 'youtube', youtubeVideoId: realYoutube } : asset.fileId || asset.filePath ? { type: 'local' } : { type: 'none' },
     courseTitle: asset.courseSnapshot?.title || null,
   };
   if (forStudent) return base;
@@ -60,6 +60,7 @@ function presentAsset(asset, { forStudent = false } = {}) {
     sourceScriptId: asset.sourceScriptId ? String(asset.sourceScriptId) : null,
     sourceVersionNo: asset.sourceVersionNo ?? null,
     fileName: asset.fileName,
+    fileSize: asset.fileSize ?? null,
     generationVersion: asset.generationVersion,
     reviewStatus: asset.reviewStatus,
     reviewedGenerationVersion: asset.reviewedGenerationVersion ?? null,
@@ -119,6 +120,7 @@ async function validateShortFile(file) {
  * course (traceability back to frozen evidence). Disclosure is required up front.
  */
 async function createAsset(user, courseId, file, body = {}) {
+  let stored = null;
   try {
     const course = await loadCourse(courseId);
     assertCanManageCourse(user, course);
@@ -135,13 +137,16 @@ async function createAsset(user, courseId, file, body = {}) {
     const latest = script ? script.versions[script.versions.length - 1] : null;
     const title = truncate(String(body.title || latest?.payload?.title || '').trim(), 100);
     if (!title) throw badRequest('VALIDATION_ERROR', '請輸入短影片標題');
+    const fileName = decodeOriginalName(file.originalname);
+    stored = await fileStore.storeShortFile(file.path, fileName);
     const asset = await ShortAsset.create({
       courseId: course._id,
       sourceScriptId: script ? script._id : null,
       sourceVersionNo: latest ? latest.versionNo : null,
       sourceVideoId: body.sourceVideoId && /^[a-f\d]{24}$/i.test(body.sourceVideoId) ? body.sourceVideoId : null,
-      filePath: file.path,
-      fileName: decodeOriginalName(file.originalname),
+      fileId: stored.fileId,
+      fileSize: stored.size,
+      fileName,
       title,
       description: truncate(String(body.description || '').trim(), 4000),
       disclosure: { aiDisclosureConfirmed: true, consentConfirmed: true, confirmedBy: user._id, confirmedAt: new Date() },
@@ -150,32 +155,45 @@ async function createAsset(user, courseId, file, body = {}) {
       generationVersion: 1,
       courseSnapshot: { courseId: course._id, title: course.title, teacherId: course.teacherId, status: course.status },
     });
+    stored = null;
     return presentAsset(asset);
   } catch (error) {
-    if (file) await removeFileQuietly(file.path);
+    if (stored) await fileStore.removeShortFile(stored.fileId);
     throw error;
+  } finally {
+    // The upload is now in the database (or was rejected): the disk copy is not kept.
+    if (file) await removeFileQuietly(file.path);
   }
 }
 
 /** Replacing the file starts a new generation: the previous review no longer applies. */
 async function replaceAssetFile(user, assetId, file) {
+  let stored = null;
   try {
     const asset = await loadManageableAsset(user, assetId);
     if ([A.PUBLISHED, A.ARCHIVED].includes(asset.status)) throw conflict('SHORT_ASSET_LOCKED', '已發布或封存的短影片不能更換檔案');
     await validateShortFile(file);
-    const oldPath = asset.filePath;
-    asset.filePath = file.path;
-    asset.fileName = decodeOriginalName(file.originalname);
+    const fileName = decodeOriginalName(file.originalname);
+    stored = await fileStore.storeShortFile(file.path, fileName);
+    const { fileId: oldFileId, filePath: oldPath } = asset;
+    asset.fileId = stored.fileId;
+    asset.fileSize = stored.size;
+    asset.filePath = null;
+    asset.fileName = fileName;
     asset.generationVersion += 1;
     asset.reviewStatus = R.PENDING;
     asset.reviewReasons = [];
     asset.status = A.DRAFT;
     await asset.save();
-    if (oldPath && oldPath !== file.path) await removeFileQuietly(oldPath);
+    stored = null;
+    await fileStore.removeShortFile(oldFileId);
+    if (oldPath) await removeFileQuietly(oldPath);
     return presentAsset(asset);
   } catch (error) {
-    if (file) await removeFileQuietly(file.path);
+    if (stored) await fileStore.removeShortFile(stored.fileId);
     throw error;
+  } finally {
+    if (file) await removeFileQuietly(file.path);
   }
 }
 
@@ -285,8 +303,13 @@ async function publishAsset(user, assetId, body = {}) {
   if (!asset.disclosure?.aiDisclosureConfirmed || !asset.disclosure?.consentConfirmed) {
     throw badRequest('SHORT_ASSET_DISCLOSURE_REQUIRED', '請確認 AI 生成揭露與肖像/聲音使用同意');
   }
+  if (destination === 'youtube' && !youtubeUpload.isYoutubeUploadConfigured()) {
+    throw new AppError(503, 'YOUTUBE_UPLOAD_NOT_CONFIGURED', 'YouTube 上傳尚未設定，請改為只發布到站內短影片牆');
+  }
+  if (!(await fileStore.hasShortFile(asset))) {
+    throw conflict('SHORT_ASSET_FILE_MISSING', '找不到這支短影片的影片檔，請更換檔案並重新審核後再發布');
+  }
   if (destination === 'site') return publishOnSite(asset);
-  if (!youtubeUpload.isYoutubeUploadConfigured()) throw new AppError(503, 'YOUTUBE_UPLOAD_NOT_CONFIGURED', 'YouTube 上傳尚未設定，請改為只發布到站內短影片牆');
   const claimed = await ShortAsset.findOneAndUpdate(
     { _id: asset._id, status: A.READY, 'youtubeUpload.status': { $ne: YOUTUBE_UPLOAD_STATUSES.UPLOADING } },
     { $set: { 'youtubeUpload.status': YOUTUBE_UPLOAD_STATUSES.UPLOADING, 'youtubeUpload.lastAttemptAt': new Date() }, $inc: { 'youtubeUpload.attemptCount': 1 } },
@@ -296,13 +319,15 @@ async function publishAsset(user, assetId, body = {}) {
   const course = await Course.findById(asset.courseId).select('title').lean();
   try {
     const privacyStatus = ['public', 'unlisted'].includes(body.privacyStatus) ? body.privacyStatus : 'unlisted';
-    const { youtubeVideoId } = await youtubeUpload.uploadFile({
-      filePath: claimed.filePath,
-      title: truncate(`${claimed.title} #Shorts`, 100),
-      description: buildYoutubeDescription(claimed, course?.title || claimed.courseSnapshot?.title || ''),
-      privacyStatus,
-      tags: ['FocusFlow', 'Shorts'],
-    });
+    const { youtubeVideoId } = await fileStore.withLocalShortFile(claimed, (filePath) =>
+      youtubeUpload.uploadFile({
+        filePath,
+        title: truncate(`${claimed.title} #Shorts`, 100),
+        description: buildYoutubeDescription(claimed, course?.title || claimed.courseSnapshot?.title || ''),
+        privacyStatus,
+        tags: ['FocusFlow', 'Shorts'],
+      }),
+    );
     const mock = isMockYoutubeId(youtubeVideoId);
     claimed.set({
       youtubeVideoId,
@@ -335,12 +360,8 @@ async function publishAsset(user, assetId, body = {}) {
   }
 }
 
-/** Site-only publishing: no upload, so the file must still be on this server for the wall. */
+/** Site-only publishing: no upload, the wall streams the stored file. */
 async function publishOnSite(asset) {
-  const fileExists = asset.filePath ? await fs.promises.access(asset.filePath).then(() => true, () => false) : false;
-  if (!fileExists) {
-    throw conflict('SHORT_ASSET_FILE_MISSING', '伺服器上找不到這支影片的檔案（主機重新啟動可能清掉了上傳的檔案），請更換檔案並重新審核後再發布');
-  }
   const published = await ShortAsset.findOneAndUpdate(
     { _id: asset._id, status: A.READY, generationVersion: asset.generationVersion, 'youtubeUpload.status': { $ne: YOUTUBE_UPLOAD_STATUSES.UPLOADING } },
     { $set: { status: A.PUBLISHED, publishedAt: new Date(), youtubeAvailability: YOUTUBE_AVAILABILITY.PLAYABLE } },
@@ -397,21 +418,33 @@ async function listShortsWall(user, { courseId, cursor, limit } = {}) {
     courseIds = (await Course.find(filter).select('_id').lean()).map((c) => c._id);
   }
   const pageSize = clampLimit(limit, 12, 30);
-  const decoded = decodeCursor(cursor, 'VALIDATION_ERROR');
-  const filter = {
-    courseId: { $in: courseIds },
-    status: A.PUBLISHED,
-    youtubeAvailability: { $ne: YOUTUBE_AVAILABILITY.UNAVAILABLE },
-    ...beforeCursorFilter(decoded, 'publishedAt'),
-  };
-  const docs = await ShortAsset.find(filter).sort({ publishedAt: -1, _id: -1 }).limit(pageSize + 1).lean();
+  const baseFilter = { courseId: { $in: courseIds }, status: A.PUBLISHED, youtubeAvailability: { $ne: YOUTUBE_AVAILABILITY.UNAVAILABLE } };
+  // Shorts without a playable file (e.g. an old one whose disk copy was wiped) are left out,
+  // so a page is filled from further back instead of showing a player with nothing to play.
+  const docs = [];
+  let scanFrom = decodeCursor(cursor, 'VALIDATION_ERROR');
+  let exhausted = false;
+  for (let round = 0; round < 5 && docs.length <= pageSize && !exhausted; round += 1) {
+    const batch = await ShortAsset.find({ ...baseFilter, ...beforeCursorFilter(scanFrom, 'publishedAt') })
+      .sort({ publishedAt: -1, _id: -1 })
+      .limit(pageSize + 1)
+      .lean();
+    const withFile = await fileStore.assetIdsWithFile(batch);
+    docs.push(...batch.filter((doc) => presentAsset(doc).playback.type === 'youtube' || withFile.has(String(doc._id))));
+    exhausted = batch.length <= pageSize;
+    if (batch.length) scanFrom = { date: batch[batch.length - 1].publishedAt, id: batch[batch.length - 1]._id };
+  }
   const hasMore = docs.length > pageSize;
   const page = hasMore ? docs.slice(0, pageSize) : docs;
   const titles = new Map((await Course.find({ _id: { $in: page.map((d) => d.courseId) } }).select('title').lean()).map((c) => [String(c._id), c.title]));
   const last = page[page.length - 1];
+  let nextCursor = null;
+  if (hasMore) nextCursor = encodeCursor(last.publishedAt, last._id);
+  // Stopped scanning early: carry on from the last short looked at.
+  else if (!exhausted && scanFrom) nextCursor = encodeCursor(scanFrom.date, scanFrom.id);
   return {
     items: page.map((doc) => ({ ...presentAsset(doc, { forStudent: true }), courseTitle: titles.get(String(doc.courseId)) || null })),
-    nextCursor: hasMore && last ? encodeCursor(last.publishedAt, last._id) : null,
+    nextCursor,
   };
 }
 
@@ -424,15 +457,17 @@ async function assertCanViewAsset(user, asset) {
   throw notFound('SHORT_ASSET_NOT_FOUND', '找不到短影片');
 }
 
+const FILE_GONE_MESSAGE = '找不到這支短影片的影片檔，無法播放。老師可以封存它，再重新上傳一次。';
+
 async function issueAssetMediaToken(user, assetId) {
   const asset = await loadAsset(assetId);
   await assertCanViewAsset(user, asset);
-  if (!asset.filePath) throw notFound('VIDEO_FILE_NOT_FOUND', '此短影片沒有本機檔案');
+  if (!(await fileStore.hasShortFile(asset))) throw notFound('VIDEO_FILE_NOT_FOUND', FILE_GONE_MESSAGE);
   return mediaToken.issueMediaToken(user, {
     kind: 'short',
     resourceId: String(asset._id),
     urlPath: `/api/shorts/${asset._id}/stream`,
-    mimeType: mimeTypeOf(asset.filePath),
+    mimeType: mimeTypeOf(asset.fileName || asset.filePath),
   });
 }
 
@@ -441,11 +476,11 @@ async function streamAsset(req, res) {
   const viewer = await mediaToken.verifyMediaToken(req.query.token, { kind: 'short', resourceId: String(id) });
   const asset = await loadAsset(String(id));
   await assertCanViewAsset(viewer, asset);
-  if (!asset.filePath) throw notFound('VIDEO_FILE_NOT_FOUND', '此短影片沒有本機檔案');
+  if (!asset.fileId && !asset.filePath) throw notFound('VIDEO_FILE_NOT_FOUND', FILE_GONE_MESSAGE);
   try {
-    await sendFileWithRange(req, res, asset.filePath);
+    await fileStore.sendShortFile(req, res, asset);
   } catch (error) {
-    if (error.code === 'ENOENT') throw notFound('VIDEO_FILE_NOT_FOUND', '此短影片沒有本機檔案');
+    if (error.code === 'ENOENT') throw notFound('VIDEO_FILE_NOT_FOUND', FILE_GONE_MESSAGE);
     throw error;
   }
 }

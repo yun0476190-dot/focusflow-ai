@@ -2,6 +2,9 @@
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const mongoose = require('mongoose');
 const h = require('./helpers');
 const generation = require('../src/services/shortScriptGeneration.service');
 
@@ -210,18 +213,128 @@ test('publish without YouTube: the short goes on the site wall and streams from 
     assert.equal((await h.call('GET', media.body.data.url, { headers: { range: 'bytes=0-3' } })).status, 206);
     assert.equal((await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: {} })).body.error.code, 'SHORT_ASSET_ALREADY_PUBLISHED');
 
-    // A file wiped by a host restart cannot be published to the site.
+    // A short whose stored file is gone cannot be published to the site.
     const second = await h.call('POST', `/api/courses/${course._id}/shorts`, {
       token: teacher.token,
       form: h.videoForm('file', [{ name: 's2.mp4', buffer: h.fakeMp4('gone') }], { title: '正規化', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' }),
     });
     await h.call('POST', `/api/shorts/${second.body.data.id}/review`, { token: teacher.token, body: { decision: 'approve', generationVersion: 1 } });
     const asset = await h.models.ShortAsset.findById(second.body.data.id);
-    require('fs').rmSync(asset.filePath);
+    await shortFiles().delete(asset.fileId);
     const missing = await h.call('POST', `/api/shorts/${second.body.data.id}/publish`, { token: teacher.token, body: {} });
     assert.equal(missing.status, 409);
     assert.equal(missing.body.error.code, 'SHORT_ASSET_FILE_MISSING');
   } finally {
     h.env.youtube.uploadMode = uploadMode;
   }
+});
+
+function shortFiles() {
+  return new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'shortFiles' });
+}
+
+const uploadedShorts = () => fs.readdirSync(path.join(h.UPLOAD_DIR, 'shorts'));
+
+test('short files are kept in the database, so wiping the upload folder loses nothing', async () => {
+  const { teacher, student, course } = await setup();
+  const first = h.fakeMp4('stored-in-db');
+  const created = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: '索引.mp4', buffer: first }], { title: '索引迷思', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' }),
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = created.body.data.id;
+  assert.equal(created.body.data.fileSize, first.length);
+  const asset = await h.models.ShortAsset.findById(id);
+  assert.ok(asset.fileId, 'stored in GridFS');
+  assert.equal(asset.filePath, null);
+  assert.deepEqual(uploadedShorts(), [], 'no copy is left on disk');
+
+  // Replacing the file deletes the previous generation's stored file.
+  const second = h.fakeMp4('replacement');
+  const replaced = await h.call('PUT', `/api/shorts/${id}/file`, { token: teacher.token, form: h.videoForm('file', [{ name: '索引v2.mp4', buffer: second }]) });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+  const files = await mongoose.connection.db.collection('shortFiles.files').find().toArray();
+  assert.equal(files.length, 1);
+  assert.equal(files[0].filename, '索引v2.mp4');
+  assert.deepEqual(uploadedShorts(), []);
+
+  await h.call('POST', `/api/shorts/${id}/review`, { token: teacher.token, body: { decision: 'approve', generationVersion: 2 } });
+  const uploadMode = h.env.youtube.uploadMode;
+  h.env.youtube.uploadMode = 'disabled';
+  try {
+    const published = await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: {} });
+    assert.equal(published.status, 200, JSON.stringify(published.body));
+  } finally {
+    h.env.youtube.uploadMode = uploadMode;
+  }
+  fs.rmSync(h.UPLOAD_DIR, { recursive: true, force: true }); // what a redeploy does to the host disk
+  fs.mkdirSync(path.join(h.UPLOAD_DIR, 'shorts'), { recursive: true });
+
+  assert.deepEqual((await h.call('GET', '/api/shorts/wall', { token: student.token })).body.data.items.map((i) => i.id), [id]);
+  const media = await h.call('POST', `/api/shorts/${id}/media-token`, { token: student.token });
+  assert.equal(media.status, 200, JSON.stringify(media.body));
+  const whole = await fetch(new URL(media.body.data.url, h.baseUrl()));
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('content-type'), 'video/mp4');
+  assert.deepEqual(Buffer.from(await whole.arrayBuffer()), second);
+  const part = await fetch(new URL(media.body.data.url, h.baseUrl()), { headers: { range: 'bytes=4-11' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 4-11/${second.length}`);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), second.subarray(4, 12));
+  const tail = await fetch(new URL(media.body.data.url, h.baseUrl()), { headers: { range: 'bytes=-5' } });
+  assert.deepEqual(Buffer.from(await tail.arrayBuffer()), second.subarray(second.length - 5));
+});
+
+test('publishing to YouTube uploads a temporary copy of the stored file and removes it', async () => {
+  const { teacher, course } = await setup();
+  const created = await h.call('POST', `/api/courses/${course._id}/shorts`, {
+    token: teacher.token,
+    form: h.videoForm('file', [{ name: 's.mp4', buffer: h.fakeMp4('to-youtube') }], { title: '索引迷思', aiDisclosureConfirmed: 'true', consentConfirmed: 'true' }),
+  });
+  const id = created.body.data.id;
+  await h.call('POST', `/api/shorts/${id}/review`, { token: teacher.token, body: { decision: 'approve', generationVersion: 1 } });
+  const published = await h.call('POST', `/api/shorts/${id}/publish`, { token: teacher.token, body: { destination: 'youtube' } });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.equal(published.body.data.youtubeUpload.status, 'uploaded');
+  const tmp = path.join(h.UPLOAD_DIR, 'tmp');
+  assert.deepEqual(fs.existsSync(tmp) ? fs.readdirSync(tmp) : [], []);
+});
+
+test('the wall leaves out shorts whose file is gone and the player gets a clear error', async () => {
+  const { teacher, student, course } = await setup();
+  const base = {
+    courseId: course._id,
+    status: 'published',
+    reviewStatus: 'approved',
+    youtubeAvailability: 'playable',
+    courseSnapshot: { courseId: course._id, title: course.title, teacherId: teacher.user._id, status: course.status },
+  };
+  const day = (n) => new Date(Date.UTC(2026, 11, n));
+  // An old short whose file was on the host disk and got wiped by a redeploy...
+  const wiped = await h.models.ShortAsset.create({ ...base, title: '磁碟上被清掉的', filePath: path.join(h.UPLOAD_DIR, 'shorts', 'gone.mp4'), publishedAt: day(12) });
+  // ...an old one whose disk file is still there, and one with nothing at all.
+  const keptPath = path.join(h.UPLOAD_DIR, 'shorts', 'kept.mp4');
+  fs.mkdirSync(path.dirname(keptPath), { recursive: true });
+  fs.writeFileSync(keptPath, h.fakeMp4('kept'));
+  const kept = await h.models.ShortAsset.create({ ...base, title: '磁碟上還在的', filePath: keptPath, fileName: 'kept.mp4', publishedAt: day(11) });
+  await h.models.ShortAsset.create({ ...base, title: '沒有檔案的', publishedAt: day(10) });
+  const youtube = await h.models.ShortAsset.create({ ...base, title: 'YouTube 上的', youtubeVideoId: 'abcdefghijk', publishedAt: day(9) });
+
+  const wall = await h.call('GET', '/api/shorts/wall', { token: student.token });
+  assert.deepEqual(wall.body.data.items.map((i) => i.title), ['磁碟上還在的', 'YouTube 上的']);
+  assert.equal(wall.body.data.nextCursor, null);
+
+  // Pages skip missing ones too: one per page still walks through everything.
+  const firstPage = await h.call('GET', '/api/shorts/wall?limit=1', { token: student.token });
+  assert.deepEqual(firstPage.body.data.items.map((i) => i.id), [String(kept._id)]);
+  const secondPage = await h.call('GET', `/api/shorts/wall?limit=1&cursor=${firstPage.body.data.nextCursor}`, { token: student.token });
+  assert.deepEqual(secondPage.body.data.items.map((i) => i.id), [String(youtube._id)]);
+
+  const gone = await h.call('POST', `/api/shorts/${wiped._id}/media-token`, { token: teacher.token });
+  assert.equal(gone.status, 404);
+  assert.equal(gone.body.error.code, 'VIDEO_FILE_NOT_FOUND');
+  assert.match(gone.body.error.message, /找不到這支短影片的影片檔/);
+  const media = await h.call('POST', `/api/shorts/${kept._id}/media-token`, { token: student.token });
+  assert.equal((await h.call('GET', media.body.data.url, { headers: { range: 'bytes=0-3' } })).status, 206, 'older disk files still play');
 });
