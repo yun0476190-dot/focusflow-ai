@@ -13,6 +13,9 @@ export const NAV = {
     { to: '/', label: '學習總覽', icon: 'home' },
     { to: '/courses', label: '我的課程', icon: 'book' },
     { to: '/focus', label: '專注打卡', icon: 'list' },
+    { to: '/planner', label: '學習計畫', icon: 'calendar' },
+    { to: '/quiz', label: '每週測驗', icon: 'quiz' },
+    { to: '/friends', label: '學習好友', icon: 'users' },
     { to: '/line', label: 'LINE 助教', icon: 'line' },
     { to: '/shorts', label: '短影片牆', icon: 'film' },
   ],
@@ -98,6 +101,7 @@ function NotificationBell() {
     else if (item.source === 'student_question' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=questions`);
     else if (item.source === 'teacher_reply' && item.courseIds?.[0]) navigate(`/courses/${item.courseIds[0]}?tab=ask`);
     else if (item.source === 'study_reminder') navigate('/focus');
+    else if (item.source === 'friend_request' || item.source === 'friend_accepted') navigate('/friends');
     else if (item.scriptId) navigate('/studio');
   };
 

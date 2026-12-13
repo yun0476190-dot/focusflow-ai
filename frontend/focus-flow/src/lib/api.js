@@ -298,6 +298,27 @@ export const api = {
     readAll: () => post('/api/notifications/read-all'),
     read: (id) => post(`/api/notifications/${id}/read`),
   },
+  studyGoals: {
+    list: (query) => get('/api/study-goals', query),
+    create: (body) => post('/api/study-goals', body),
+    update: (id, body) => patch(`/api/study-goals/${id}`, body),
+    remove: (id) => del(`/api/study-goals/${id}`),
+    carryOver: (from, to) => post('/api/study-goals/carry-over', to ? { from, to } : { from }),
+  },
+  quizzes: {
+    list: () => get('/api/quizzes'),
+    generate: (body) => post('/api/quizzes/generate', body),
+    get: (id) => get(`/api/quizzes/${id}`),
+    submit: (id, answers) => post(`/api/quizzes/${id}/attempts`, { answers }),
+  },
+  friends: {
+    code: () => get('/api/friends/code'),
+    list: () => get('/api/friends'),
+    request: (code) => post('/api/friends/requests', { code }),
+    accept: (id) => post(`/api/friends/requests/${id}/accept`),
+    dropRequest: (id) => del(`/api/friends/requests/${id}`),
+    remove: (id) => del(`/api/friends/${id}`),
+  },
   stats: {
     student: () => get('/api/stats/student'),
     teacher: (courseId) => get('/api/stats/teacher', { courseId }),

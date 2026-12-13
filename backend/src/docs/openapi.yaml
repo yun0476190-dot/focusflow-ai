@@ -26,6 +26,9 @@ tags:
   - name: Exports
   - name: Conversations
   - name: Short scripts
+  - name: Study planner
+  - name: Weekly quiz
+  - name: Friends
   - name: Notifications
   - name: Stats
   - name: Feedback
@@ -3027,6 +3030,416 @@ paths:
                 $ref: '#/components/schemas/Error'
       parameters:
         - name: teacherQuestionId
+          in: path
+          required: true
+          schema:
+            type: string
+  /study-goals:
+    get:
+      tags:
+        - Study planner
+      summary: 每日學習目標：查詢日期區間（?from=&to=，YYYY-MM-DD，預設本月起 42 天、最長 62 天）的目標與每天的完成數（限學生）
+      operationId: getStudyGoals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Study planner
+      summary: 新增某天的學習目標（可連結已加入的課程與影片，可設定時間；每天最多 30 個）（限學生）
+      operationId: postStudyGoals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              date: '2026-12-14'
+              title: 複習 3NF
+              content: 第 2 講 03:10–18:40
+              startTime: '20:00'
+  /study-goals/carry-over:
+    post:
+      tags:
+        - Study planner
+      summary: 把某天未完成的目標全部移到另一天（預設隔天）（限學生）
+      operationId: postStudyGoalsCarryOver
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              from: '2026-12-12'
+              to: '2026-12-13'
+  /study-goals/{goalId}:
+    patch:
+      tags:
+        - Study planner
+      summary: 編輯、改日期、勾選完成（isDone）或寫註解（note）（限學生）
+      operationId: patchStudyGoalsByGoalId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              isDone: true
+              note: 看完了，但 BCNF 還不太懂
+    delete:
+      tags:
+        - Study planner
+      summary: 刪除學習目標（限學生）
+      operationId: deleteStudyGoalsByGoalId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: string
+  /quizzes:
+    get:
+      tags:
+        - Weekly quiz
+      summary: 最近 8 週的測驗摘要，與本週、上週的起始日（週一）（限學生）
+      operationId: getQuizzes
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /quizzes/generate:
+    post:
+      tags:
+        - Weekly quiz
+      summary: 依這週（或上週）看過的影片段落與問過 AI 助教的問題產生 5–10 題是非題；已有就直接回傳，regenerate=true 重新出題（每週最多產生 3 次）；沒有足夠學習紀錄回 422 NO_STUDY_MATERIAL（限學生）
+      operationId: postQuizzesGenerate
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              week: current
+              regenerate: false
+  /quizzes/{quizId}:
+    get:
+      tags:
+        - Weekly quiz
+      summary: 測驗題目（不含答案）；作答過後附上最近一次的解答與解釋（限學生）
+      operationId: getQuizzesByQuizId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: quizId
+          in: path
+          required: true
+          schema:
+            type: string
+  /quizzes/{quizId}/attempts:
+    post:
+      tags:
+        - Weekly quiz
+      summary: 送出作答：每題都要回答，回傳分數與逐題解答（限學生）
+      operationId: postQuizzesByQuizIdAttempts
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: quizId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              answers:
+                3fa91c2e: true
+  /friends/code:
+    get:
+      tags:
+        - Friends
+      summary: 我的好友代碼（FF-XXXXXX，第一次取得時產生）（限學生）
+      operationId: getFriendsCode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /friends:
+    get:
+      tags:
+        - Friends
+      summary: 好友與其學習進度（只含數字：本週觀看分鐘、今日目標完成數、連續天數、最近測驗分數）、收到與送出的邀請、我自己的進度（限學生）
+      operationId: getFriends
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /friends/requests:
+    post:
+      tags:
+        - Friends
+      summary: 以好友代碼送出邀請（對方也邀請過你時直接成為好友；每 10 分鐘最多嘗試 10 次）（限學生）
+      operationId: postFriendsRequests
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              code: FF-7K3M9Q
+  /friends/requests/{requestId}/accept:
+    post:
+      tags:
+        - Friends
+      summary: 接受收到的好友邀請（限學生）
+      operationId: postFriendsRequestsByRequestIdAccept
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+  /friends/requests/{requestId}:
+    delete:
+      tags:
+        - Friends
+      summary: 拒絕收到的邀請，或取消自己送出的邀請（限學生）
+      operationId: deleteFriendsRequestsByRequestId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+  /friends/{friendshipId}:
+    delete:
+      tags:
+        - Friends
+      summary: 解除好友關係（雙方都不再看得到對方的進度）（限學生）
+      operationId: deleteFriendsByFriendshipId
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: friendshipId
           in: path
           required: true
           schema:

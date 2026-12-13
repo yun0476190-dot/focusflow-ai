@@ -25,4 +25,7 @@ module.exports = {
   Feedback: require('./feedback.model'),
   FeedbackAttachment: require('./feedbackAttachment.model'),
   ...require('./focus.models'),
+  StudyGoal: require('./studyGoal.model'),
+  Quiz: require('./quiz.model'),
+  Friendship: require('./friendship.model'),
 };

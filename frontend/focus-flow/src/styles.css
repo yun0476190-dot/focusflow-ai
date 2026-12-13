@@ -3923,3 +3923,306 @@ input[type='file'].input {
 .focus-checkin { margin: 0; color: var(--muted); }
 .focus-checkin.done { color: var(--text); font-weight: 600; }
 .focus-nag { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+/* ------------------------------------------------------------------ planner, weekly quiz, friends */
+.planner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .planner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.planner-nav {
+  margin-bottom: 8px;
+}
+.cal {
+  display: grid;
+  gap: 4px;
+}
+.cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-head span {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 4px 0;
+}
+.cal-day {
+  position: relative;
+  min-height: 62px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.cal-day:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.cal-day:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.cal-out {
+  opacity: 0.45;
+}
+.cal-num {
+  font-weight: 600;
+}
+.cal-today .cal-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.cal-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.cal-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+}
+.cal-complete .cal-count {
+  color: var(--good);
+}
+.goal-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.goal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.goal-check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.goal-done .goal-title strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.goal-time {
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+.goal-content {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goal-note {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-2);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goal-note-edit {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.goal-actions {
+  display: flex;
+  align-items: flex-start;
+}
+
+.quiz-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.quiz-q {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  display: grid;
+  gap: 8px;
+}
+.quiz-right {
+  border-color: var(--good);
+}
+.quiz-wrong {
+  border-color: var(--critical);
+}
+.quiz-statement {
+  display: flex;
+  gap: 10px;
+}
+.quiz-no {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--surface-3);
+  font-size: 0.8rem;
+}
+.tf {
+  display: flex;
+  gap: 8px;
+}
+.tf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.tf-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.tf-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.quiz-submit,
+.quiz-score,
+.quiz-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.quiz-footer {
+  justify-content: flex-end;
+}
+.quiz-score strong {
+  font-size: 1.8rem;
+}
+.quiz-result {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.quiz-right .quiz-result {
+  color: var(--good);
+}
+.quiz-wrong .quiz-result {
+  color: var(--critical);
+}
+.quiz-explain {
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.friend-code-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+.friend-code {
+  font: 700 1.9rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  padding: 10px 16px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  user-select: all;
+}
+.friend-list,
+.request-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.friend {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.friend-you {
+  border-color: var(--accent);
+}
+.friend-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.friend-head > .btn {
+  margin-left: auto;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.facts dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.request {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.request > .row,
+.request > .btn {
+  margin-left: auto;
+}

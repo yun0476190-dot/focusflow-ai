@@ -58,6 +58,8 @@ const NOTIFICATION_SOURCES = Object.freeze({
   STUDENT_QUESTION: 'student_question',
   TEACHER_REPLY: 'teacher_reply',
   STUDY_REMINDER: 'study_reminder',
+  FRIEND_REQUEST: 'friend_request',
+  FRIEND_ACCEPTED: 'friend_accepted',
 });
 
 /** What checks a student in for the day: a finished focus session, a video watched to 80 %, a question to the AI. */
@@ -107,6 +109,8 @@ const FEEDBACK_SEVERITIES = Object.freeze(['blocking', 'partial', 'minor']);
 
 const FEEDBACK_STATUSES = Object.freeze({ OPEN: 'open', IN_PROGRESS: 'in_progress', RESOLVED: 'resolved', CLOSED: 'closed' });
 
+const FRIENDSHIP_STATUSES = Object.freeze({ PENDING: 'pending', ACCEPTED: 'accepted' });
+
 const LINE_CONVERSATION_STATES = Object.freeze({ IDLE: 'idle', AWAITING_COURSE_SELECTION: 'awaiting_course_selection' });
 
 const IMAGE_MIME_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
@@ -138,6 +142,7 @@ module.exports = {
   FEEDBACK_CATEGORIES,
   FEEDBACK_SEVERITIES,
   FEEDBACK_STATUSES,
+  FRIENDSHIP_STATUSES,
   LINE_CONVERSATION_STATES,
   IMAGE_MIME_TYPES,
 };
