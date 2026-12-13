@@ -17,11 +17,11 @@ function nagLevel(now = new Date()) {
   return h >= 23 ? 3 : h >= 21 ? 2 : h >= 18 ? 1 : 0;
 }
 function nagMessage(level, streak) {
-  const keep = streak ? `連續 ${streak} 天的紀錄` : '今天的第一步';
+  const record = `連續 ${streak} 天的學習紀錄`;
   return [
-    { title: '今天還沒看到你耶', content: '我先幫你留了位子，打個卡再走嘛。' },
-    { title: '你是不是忘了我？', content: `${keep}，今晚 12 點就要跟你說再見了。` },
-    { title: '沒關係，我不難過…', content: `只是${keep}快撐不住了。最後一小時，來打卡吧。` },
+    { title: '今天還沒看到你耶', content: '看完一部影片、問 AI 一題，或完成一次專注，今天就算打卡了。' },
+    { title: '你是不是忘了我？', content: streak ? `${record}，今晚 12 點就要斷了。` : '今天還沒開始學習，睡前來看一段影片吧。' },
+    { title: '沒關係，我不難過…', content: streak ? `只是${record}只剩最後一小時了，來學一點吧。` : '只是今天只剩最後一小時了，來學一點吧。' },
   ][level - 1];
 }
 module.exports = { dayKey, computeStreak, nagLevel, nagMessage };

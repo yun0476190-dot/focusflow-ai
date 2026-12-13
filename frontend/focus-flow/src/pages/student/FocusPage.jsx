@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, Card, ErrorBox, PageHeader, Spinner, StatTile } from '../../components/ui.jsx';
 
+/** Why today counts as checked in (the first learning activity of the day). */
+const REASONS = { focus: '完成一次專注', video: '看完一部影片', question: '問了 AI 一題' };
+
 export function FocusPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -53,7 +56,12 @@ export function FocusPage() {
       <div className="stats-grid">
         <StatTile icon="chart" label="今日專注" value={`${data.todayMinutes} 分鐘`} />
         <StatTile icon="book" label="連續打卡" value={`${data.streak} 天`} />
-        <StatTile icon="chat" label="今日打卡" value={data.checkedIn ? '已完成' : '尚未打卡'} hint="台北時間午夜重置" />
+        <StatTile
+          icon="chat"
+          label="今日打卡"
+          value={data.checkedIn ? '已完成' : '尚未打卡'}
+          hint={data.checkedIn ? REASONS[data.checkInReason] || '今天有學習' : '看影片、問 AI 或專注都算'}
+        />
       </div>
       <div className="grid-2 gap-lg focus-grid">
         <Card title="專注計時器">
@@ -84,12 +92,14 @@ export function FocusPage() {
               <span key={day} title={day} className={data.days.includes(day) ? 'done' : ''}>{Number(day.slice(8))}</span>
             ))}
           </div>
-          <Button variant="primary" loading={busy} disabled={data.checkedIn} onClick={() => run(api.focus.checkIn)}>
-            {data.checkedIn ? '今天已打卡 ✓' : '打卡'}
-          </Button>
+          <p className={`focus-checkin${data.checkedIn ? ' done' : ''}`}>
+            {data.checkedIn
+              ? `今天已打卡 ✓（${REASONS[data.checkInReason] || '今天有學習'}）`
+              : '今天還沒打卡：看完一部課程影片、問 AI 一題，或完成一次專注計時，就會自動打卡。'}
+          </p>
           <label className="focus-nag muted small">
             <input type="checkbox" checked={data.nagEnabled} disabled={busy} onChange={(e) => run(() => api.focus.setNag(e.target.checked))} />
-            18、21、23 點還沒打卡就情勒我
+            晚上 6、9、11 點還沒打卡就情勒我（網站通知）
           </label>
         </Card>
       </div>

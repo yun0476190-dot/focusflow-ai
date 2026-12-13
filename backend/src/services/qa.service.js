@@ -3,7 +3,7 @@
 const Question = require('../models/question.model');
 const UsageLog = require('../models/usageLog.model');
 const { env } = require('../config/env');
-const { QUESTION_STATUSES, QUESTION_SOURCES, USAGE_EVENTS, ROLES, ANSWER_SOURCES } = require('../constants/enums');
+const { QUESTION_STATUSES, QUESTION_SOURCES, USAGE_EVENTS, ROLES, ANSWER_SOURCES, CHECK_IN_REASONS } = require('../constants/enums');
 const { AppError, badRequest } = require('../utils/appError');
 const { looksLikeBrokenEncoding, normalizeQuestion, truncate } = require('../utils/textEncoding');
 const logger = require('../utils/logger');
@@ -12,6 +12,7 @@ const { loadCourse, assertCanAccessCourse } = require('./courseAccess.service');
 const { collectScopedVideos, countScopedSegments } = require('./bridgeScope.service');
 const { assertWithinDailyLimit, assertWithinTokenBudget, getAskQuota, quotaExhausted } = require('./askLimits.service');
 const faqCache = require('./faqCache.service');
+const focus = require('./focus.service');
 const { embedQuery } = require('./embedding.service');
 const { retrieveSegments, overviewSegments } = require('./retrieval.service');
 const { executeAnswerSql } = require('./answerCode.service');
@@ -208,6 +209,7 @@ async function askQuestion({ user, courseId, question: rawQuestion, source = QUE
   const finish = async ({ answer, status, citations, matches, cache = null, standalone = null, questionEmbedding = null, answerSource = null, codeRuns = [], extra = {} }) => {
     Object.assign(runtime, extra, { cache, latencyMs: Date.now() - startedAt });
     const doc = await recordQuestion({ user, course, question, answer, status, source, matches, citations, runtime, questionEmbedding, answerSource });
+    if (!debug) await focus.recordLearning(user._id, CHECK_IN_REASONS.QUESTION);
     const quota = await getAskQuota(user);
     const relatedFaqs = answerSource === ANSWER_SOURCES.TEACHER ? [] : faqCache.relatedCertifiedFaqs(certifiedFaqs, standalone || question);
     return presentResult({ doc, course, question, answer, status, citations, cache, quota, standalone, runtime, debug, answerSource, codeRuns, relatedFaqs });

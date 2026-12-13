@@ -164,7 +164,6 @@ const focus = require('../controllers/focus.controller');
 router.get('/focus', studentOnly, focus.overview);
 router.post('/focus/start', studentOnly, focus.start);
 router.post('/focus/finish', studentOnly, focus.finish);
-router.post('/focus/check-in', studentOnly, focus.checkIn);
 router.put('/focus/nag', studentOnly, focus.setNag);
 
 /* notifications */

@@ -11,7 +11,7 @@ const VideoBatch = require('../models/videoBatch.model');
 const ShortScript = require('../models/shortScript.model');
 const ShortAsset = require('../models/shortAsset.model');
 const LineBindToken = require('../models/lineBindToken.model');
-const { ROLES, COURSE_STATUSES, ENROLLMENT_STATUSES, VIDEO_PROCESSING_STATUSES, USAGE_EVENTS, SHORT_ASSET_STATUSES } = require('../constants/enums');
+const { ROLES, COURSE_STATUSES, ENROLLMENT_STATUSES, VIDEO_PROCESSING_STATUSES, USAGE_EVENTS, SHORT_ASSET_STATUSES, CHECK_IN_REASONS } = require('../constants/enums');
 const { badRequest, conflict, forbidden, notFound } = require('../utils/appError');
 const { assertObjectId, sameId } = require('../utils/objectId');
 const {
@@ -31,6 +31,7 @@ const { collectScopedVideos } = require('./bridgeScope.service');
 const { clearLineScopeForCourse } = require('./enrollment.service');
 const { presentVideo, purgeVideo } = require('./video.service');
 const { recordUsage } = require('./usageLog.service');
+const focus = require('./focus.service');
 const { inspectSetup, SANDBOX_LIMITS } = require('./sqlSandbox.service');
 const { normalizeRanges, addRanges, coveredSeconds, creditBudget, resumePoint, watchedPercent } = require('../utils/watchRanges');
 
@@ -373,7 +374,8 @@ async function applyWatchReport({ user, course, video, videos, body }) {
     state.lastReportAt = now;
 
     const alreadyWatched = enrollment.watchedVideoIds.some((id) => sameId(id, video._id));
-    if (!alreadyWatched && duration > 0 && state.coveredSec >= duration * WATCHED_RATIO) enrollment.watchedVideoIds.push(video._id);
+    const newlyWatched = !alreadyWatched && duration > 0 && state.coveredSec >= duration * WATCHED_RATIO;
+    if (newlyWatched) enrollment.watchedVideoIds.push(video._id);
     const watchedInScope = enrollment.watchedVideoIds.filter((id) => scope.has(String(id))).length;
     enrollment.progress = scope.size ? Math.round((watchedInScope / scope.size) * 100) : 0;
     try {
@@ -382,6 +384,7 @@ async function applyWatchReport({ user, course, video, videos, body }) {
       if (error?.name === 'VersionError' && attempt < 3) continue;
       throw error;
     }
+    if (newlyWatched) await focus.recordLearning(user._id, CHECK_IN_REASONS.VIDEO);
     const watchedIds = new Set(enrollment.watchedVideoIds.map(String));
     return { progress: enrollment.progress, ...presentWatchState(video, state, watchedIds) };
   }

@@ -2,21 +2,35 @@
 const { FocusSession, CheckIn, FocusSetting } = require('../models/focus.models');
 const Notification = require('../models/notification.model');
 const User = require('../models/user.model');
-const lineClient = require('./lineClient.service');
+const { ROLES, NOTIFICATION_SOURCES, CHECK_IN_REASONS } = require('../constants/enums');
 const { startOfTaipeiDay } = require('../utils/time');
 const { badRequest } = require('../utils/appError');
 const { dayKey, computeStreak, nagLevel, nagMessage } = require('../utils/streak');
 const logger = require('../utils/logger');
 
+/**
+ * 打卡＝當天有學習：完成一次專注、看完一部影片（80%）、問 AI 一題，第一次發生時自動建立。
+ * 不會丟錯：打卡失敗不能讓看影片或問問題跟著失敗。
+ */
+async function recordLearning(userId, reason, now = new Date()) {
+  try {
+    await CheckIn.updateOne({ userId, day: dayKey(now) }, { $setOnInsert: { reason } }, { upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) logger.warn('check_in_failed', { error: error.message });
+  }
+}
+
 async function overview(user) {
   const userId = user._id;
-  const [active, today, checks, setting] = await Promise.all([
+  const today = dayKey();
+  const [active, done, checks, setting] = await Promise.all([
     FocusSession.findOne({ userId, status: 'active' }).lean(),
     FocusSession.find({ userId, status: 'completed', endedAt: { $gte: startOfTaipeiDay() } }).lean(),
     CheckIn.find({ userId }).sort({ day: -1 }).limit(400).lean(),
     FocusSetting.findOne({ userId }).lean(),
   ]);
   const days = checks.map((c) => c.day);
+  const todayCheck = checks.find((c) => c.day === today);
   return {
     active: active && {
       label: active.label,
@@ -24,12 +38,13 @@ async function overview(user) {
       // 給剩餘秒數，避免使用者裝置時間不準
       remainingSec: Math.max(0, Math.ceil((active.startedAt.getTime() + active.minutes * 60000 - Date.now()) / 1000)),
     },
-    todayMinutes: today.reduce((sum, s) => sum + s.minutes, 0),
-    today: dayKey(),
-    checkedIn: days.includes(dayKey()),
-    streak: computeStreak(days),
+    todayMinutes: done.reduce((sum, s) => sum + s.minutes, 0),
+    today,
+    checkedIn: Boolean(todayCheck),
+    checkInReason: todayCheck?.reason || null,
+    streak: computeStreak(days, today),
     days: days.slice(0, 31),
-    nagEnabled: setting?.nagEnabled ?? true,
+    nagEnabled: setting?.nagEnabled ?? false,
   };
 }
 
@@ -53,14 +68,8 @@ async function finish(user, { abandon } = {}) {
     active.status = abandon ? 'abandoned' : 'completed';
     active.endedAt = new Date();
     await active.save();
+    if (!abandon) await recordLearning(user._id, CHECK_IN_REASONS.FOCUS);
   }
-  return overview(user);
-}
-
-async function checkIn(user) {
-  await CheckIn.updateOne({ userId: user._id, day: dayKey() }, {}, { upsert: true }).catch((error) => {
-    if (error.code !== 11000) throw error;
-  });
   return overview(user);
 }
 
@@ -70,26 +79,42 @@ async function setNag(user, { enabled } = {}) {
   return overview(user);
 }
 
-/** 找出今天還沒打卡的學生發提醒；dedupeKey 保證每天每一級只發一次 */
+/**
+ * 對「自己打開提醒」且今天還沒學習的學生發網站通知（不推 LINE）。
+ * dedupeKey 保證每天每一級只發一次；已發過的人直接跳過。
+ */
 async function sendNags(now = new Date()) {
   const level = nagLevel(now);
   if (!level) return 0;
   const day = dayKey(now);
-  const done = await CheckIn.distinct('userId', { day });
-  const muted = await FocusSetting.distinct('userId', { nagEnabled: false });
-  const students = await User.find({ role: 'student', isActive: true, _id: { $nin: [...done, ...muted] } }).select('lineUserId').lean();
+  const dedupeKey = `nag:${day}:${level}`;
+  const optedIn = await FocusSetting.distinct('userId', { nagEnabled: true });
+  if (!optedIn.length) return 0;
+  const [done, notified] = await Promise.all([
+    CheckIn.distinct('userId', { day, userId: { $in: optedIn } }),
+    Notification.distinct('recipientId', { dedupeKey, recipientId: { $in: optedIn } }),
+  ]);
+  const skip = new Set([...done, ...notified].map(String));
+  const students = await User.find({
+    _id: { $in: optedIn.filter((id) => !skip.has(String(id))) },
+    role: ROLES.STUDENT,
+    isActive: true,
+  }).select('_id').lean();
   let sent = 0;
   for (const s of students) {
     const days = await CheckIn.distinct('day', { userId: s._id });
-    const message = nagMessage(level, computeStreak(days, day));
     try {
-      await Notification.create({ recipientId: s._id, source: 'study_reminder', urgent: level === 3, dedupeKey: `nag:${day}:${level}`, ...message });
+      await Notification.create({
+        recipientId: s._id,
+        source: NOTIFICATION_SOURCES.STUDY_REMINDER,
+        urgent: level === 3,
+        dedupeKey,
+        ...nagMessage(level, computeStreak(days, day)),
+      });
+      sent += 1;
     } catch (error) {
-      if (error.code === 11000) continue;
-      throw error;
+      if (error.code !== 11000) throw error;
     }
-    sent += 1;
-    if (s.lineUserId) await lineClient.push(s.lineUserId, lineClient.textMessage(`${message.title}\n${message.content}`));
   }
   return sent;
 }
@@ -100,4 +125,4 @@ function startNagScheduler() {
   run();
 }
 
-module.exports = { overview, start, finish, checkIn, setNag, sendNags, startNagScheduler };
+module.exports = { recordLearning, overview, start, finish, setNag, sendNags, startNagScheduler };

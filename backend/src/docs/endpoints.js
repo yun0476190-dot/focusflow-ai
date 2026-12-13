@@ -27,11 +27,10 @@ module.exports = [
   ['GET', '/api/auth/me/avatar', 'Auth', 'user', '取得頭貼圖片'],
 
   // focus
-  ['GET', '/api/focus', 'Focus', 'student', '專注與打卡總覽'],
-  ['POST', '/api/focus/start', 'Focus', 'student', '開始專注', { minutes: 25, label: '複習' }],
-  ['POST', '/api/focus/finish', 'Focus', 'student', '完成或放棄', { abandon: false }],
-  ['POST', '/api/focus/check-in', 'Focus', 'student', '今日打卡'],
-  ['PUT', '/api/focus/nag', 'Focus', 'student', '開關提醒', { enabled: true }],
+  ['GET', '/api/focus', 'Focus', 'student', '專注與打卡總覽。打卡是自動的：當天完成一次專注、看完一部影片（80%）或問 AI 一題即算（checkInReason: focus|video|question）'],
+  ['POST', '/api/focus/start', 'Focus', 'student', '開始專注（1–120 分鐘；已有進行中的計時則沿用）', { minutes: 25, label: '複習' }],
+  ['POST', '/api/focus/finish', 'Focus', 'student', '完成（時間到才算，並自動打卡）或放棄', { abandon: false }],
+  ['PUT', '/api/focus/nag', 'Focus', 'student', '開關學習提醒（預設關閉；開啟後 18、21、23 點還沒學習會收到網站通知）', { enabled: true }],
 
   // LINE
   ['GET', '/api/line/webhook', 'LINE', 'public', 'Webhook 探測'],

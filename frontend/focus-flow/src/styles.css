@@ -3920,4 +3920,6 @@ input[type='file'].input {
 .focus-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 16px; }
 .focus-days span { padding: 8px 0; text-align: center; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); }
 .focus-days span.done { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.focus-checkin { margin: 0; color: var(--muted); }
+.focus-checkin.done { color: var(--text); font-weight: 600; }
 .focus-nag { display: flex; align-items: center; gap: 8px; margin-top: 16px; }

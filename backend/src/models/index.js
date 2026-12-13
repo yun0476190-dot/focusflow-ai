@@ -24,4 +24,5 @@ module.exports = {
   ShortAsset: require('./shortAsset.model'),
   Feedback: require('./feedback.model'),
   FeedbackAttachment: require('./feedbackAttachment.model'),
+  ...require('./focus.models'),
 };

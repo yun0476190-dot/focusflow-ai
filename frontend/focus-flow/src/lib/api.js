@@ -291,7 +291,6 @@ export const api = {
     overview: () => get('/api/focus'),
     start: (body) => request('POST', '/api/focus/start', { body }),
     finish: (abandon) => request('POST', '/api/focus/finish', { body: { abandon } }),
-    checkIn: () => request('POST', '/api/focus/check-in', { body: {} }),
     setNag: (enabled) => request('PUT', '/api/focus/nag', { body: { enabled } }),
   },
   notifications: {

@@ -60,6 +60,9 @@ const NOTIFICATION_SOURCES = Object.freeze({
   STUDY_REMINDER: 'study_reminder',
 });
 
+/** What checks a student in for the day: a finished focus session, a video watched to 80 %, a question to the AI. */
+const CHECK_IN_REASONS = Object.freeze({ FOCUS: 'focus', VIDEO: 'video', QUESTION: 'question' });
+
 /** Student verdict on one AI answer (👍 / 👎). */
 const ANSWER_RATINGS = Object.freeze({ UP: 'up', DOWN: 'down' });
 
@@ -123,6 +126,7 @@ module.exports = {
   TEACHER_QUESTION_STATUSES,
   USAGE_EVENTS,
   NOTIFICATION_SOURCES,
+  CHECK_IN_REASONS,
   ANSWER_RATINGS,
   SHORT_SCRIPT_STATUSES,
   SHORT_SCRIPT_FEEDBACK_TYPES,
