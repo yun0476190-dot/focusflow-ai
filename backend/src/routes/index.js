@@ -21,6 +21,7 @@ const admin = require('../controllers/admin.controller');
 const shorts = require('../controllers/shorts.controller');
 const teacherQuestions = require('../controllers/teacherQuestion.controller');
 const learning = require('../controllers/learning.controller');
+const study = require('../controllers/study.controller');
 
 const { ADMIN, TEACHER, STUDENT } = ROLES;
 const staff = authorizeRoles(TEACHER, ADMIN);
@@ -198,6 +199,25 @@ router.get('/focus', studentOnly, focus.overview);
 router.post('/focus/start', studentOnly, focus.start);
 router.post('/focus/finish', studentOnly, focus.finish);
 router.put('/focus/nag', studentOnly, focus.setNag);
+
+/* study planner, weekly quizzes and friends (students only) */
+router.get('/study-goals', studentOnly, study.listGoals);
+router.post('/study-goals', studentOnly, study.createGoal);
+router.post('/study-goals/carry-over', studentOnly, study.carryOverGoals);
+router.patch('/study-goals/:goalId', studentOnly, study.updateGoal);
+router.delete('/study-goals/:goalId', studentOnly, study.deleteGoal);
+
+router.get('/weekly-quizzes', studentOnly, study.listQuizzes);
+router.post('/weekly-quizzes/generate', studentOnly, study.generateQuiz);
+router.get('/weekly-quizzes/:quizId', studentOnly, study.getQuiz);
+router.post('/weekly-quizzes/:quizId/attempts', studentOnly, study.submitQuiz);
+
+router.get('/friends/code', studentOnly, study.myCode);
+router.get('/friends', studentOnly, study.listFriends);
+router.post('/friends/requests', studentOnly, study.sendRequest);
+router.post('/friends/requests/:requestId/accept', studentOnly, study.acceptRequest);
+router.delete('/friends/requests/:requestId', studentOnly, study.dropRequest);
+router.delete('/friends/:friendshipId', studentOnly, study.removeFriend);
 
 /* notifications */
 router.get('/notifications', misc.listNotifications);

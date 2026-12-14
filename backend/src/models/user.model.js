@@ -54,6 +54,8 @@ const userSchema = new Schema(
     tokenVersion: { type: Number, default: 0, min: 0 },
     // Students only: null = site default, -1 = unlimited, n > 0 = custom daily limit.
     dailyAskLimitOverride: { type: Number, default: null, min: -1 },
+    // Students only, assigned lazily on first use (friend.service). Absent when unset so the sparse unique index ignores it.
+    friendCode: { type: String, trim: true, uppercase: true, unique: true, sparse: true },
   },
   { timestamps: true },
 );

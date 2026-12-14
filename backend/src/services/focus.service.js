@@ -20,6 +20,12 @@ async function recordLearning(userId, reason, now = new Date()) {
   }
 }
 
+/** 連續打卡天數。學習好友也用這個，兩個頁面的數字才會一致。 */
+async function streakOf(userId) {
+  const checks = await CheckIn.find({ userId }).sort({ day: -1 }).limit(400).select('day').lean();
+  return computeStreak(checks.map((c) => c.day));
+}
+
 async function overview(user) {
   const userId = user._id;
   const today = dayKey();
@@ -125,4 +131,4 @@ function startNagScheduler() {
   run();
 }
 
-module.exports = { recordLearning, overview, start, finish, setNag, sendNags, startNagScheduler };
+module.exports = { recordLearning, streakOf, overview, start, finish, setNag, sendNags, startNagScheduler };

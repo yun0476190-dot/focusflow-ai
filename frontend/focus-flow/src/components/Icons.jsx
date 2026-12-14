@@ -116,6 +116,18 @@ const paths = {
   chevronUp: <path d="M19 15l-7-7-7 7" />,
   arrowRight: <path d="M4 12h15M13 6l6 6-6 6" />,
   playlist: <path d="M4 6h11M4 11h11M4 16h7M15 14v6l5-3z" />,
+  calendar: (
+    <>
+      <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
+    </>
+  ),
+  flame: <path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z" />,
+  userPlus: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6" />
+    </>
+  ),
   quiz: (
     <>
       <rect x="4" y="3" width="16" height="18" rx="2" />

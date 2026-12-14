@@ -69,7 +69,7 @@ async function assertWithinDailyLimit(user, suggest = null) {
 
 async function sumMonthlyTokens(match) {
   const [row] = await UsageLog.aggregate([
-    { $match: { event: USAGE_EVENTS.ASK, timestamp: { $gte: startOfTaipeiMonth() }, ...match } },
+    { $match: { event: { $in: [USAGE_EVENTS.ASK, USAGE_EVENTS.WEEKLY_QUIZ_GENERATE] }, timestamp: { $gte: startOfTaipeiMonth() }, ...match } },
     { $group: { _id: null, total: { $sum: { $ifNull: ['$metadata.totalTokens', 0] } } } },
   ]);
   return row ? row.total : 0;

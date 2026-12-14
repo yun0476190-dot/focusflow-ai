@@ -126,6 +126,7 @@ export const EVENT_LABELS = {
   clip_view: '片段觀看',
   short_script_generate: '產生腳本',
   short_voice_generate: '產生 AI 配音',
+  weekly_quiz_generate: '產生每週測驗',
 };
 
 /** Tone for <Badge>: maps a status to a semantic color + the label shown beside it. */

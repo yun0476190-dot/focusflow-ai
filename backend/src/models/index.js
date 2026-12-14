@@ -29,4 +29,7 @@ module.exports = {
   VideoNote: require('./videoNote.model'),
   ...require('./discussion.models'),
   ...require('./focus.models'),
+  StudyGoal: require('./studyGoal.model'),
+  WeeklyQuiz: require('./weeklyQuiz.model'),
+  Friendship: require('./friendship.model'),
 };

@@ -48,6 +48,7 @@ const USAGE_EVENTS = Object.freeze({
   CLIP_VIEW: 'clip_view',
   SHORT_SCRIPT_GENERATE: 'short_script_generate',
   SHORT_VOICE_GENERATE: 'short_voice_generate',
+  WEEKLY_QUIZ_GENERATE: 'weekly_quiz_generate',
 });
 
 const NOTIFICATION_SOURCES = Object.freeze({
@@ -61,6 +62,8 @@ const NOTIFICATION_SOURCES = Object.freeze({
   QUIZ_PUBLISHED: 'quiz_published',
   DISCUSSION_THREAD: 'discussion_thread',
   DISCUSSION_REPLY: 'discussion_reply',
+  FRIEND_REQUEST: 'friend_request',
+  FRIEND_ACCEPTED: 'friend_accepted',
 });
 
 /** A course quiz: drafted (by hand or by AI from a transcript), published to students, then closed. */
@@ -116,6 +119,8 @@ const FEEDBACK_SEVERITIES = Object.freeze(['blocking', 'partial', 'minor']);
 
 const FEEDBACK_STATUSES = Object.freeze({ OPEN: 'open', IN_PROGRESS: 'in_progress', RESOLVED: 'resolved', CLOSED: 'closed' });
 
+const FRIENDSHIP_STATUSES = Object.freeze({ PENDING: 'pending', ACCEPTED: 'accepted' });
+
 const LINE_CONVERSATION_STATES = Object.freeze({ IDLE: 'idle', AWAITING_COURSE_SELECTION: 'awaiting_course_selection' });
 
 const IMAGE_MIME_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
@@ -149,6 +154,7 @@ module.exports = {
   FEEDBACK_CATEGORIES,
   FEEDBACK_SEVERITIES,
   FEEDBACK_STATUSES,
+  FRIENDSHIP_STATUSES,
   LINE_CONVERSATION_STATES,
   IMAGE_MIME_TYPES,
 };
