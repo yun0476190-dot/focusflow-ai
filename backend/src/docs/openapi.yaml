@@ -3146,6 +3146,27 @@ paths:
             example:
               videoId: 665f0c0f2a8b4c3d2e1f0a9c
               count: 5
+  /quizzes:
+    get:
+      tags:
+        - Quizzes
+      summary: 「測驗」頁：我修的所有課程中發布中／已關閉的測驗，附課程名稱、自己的最高分與作答次數；還沒作答的排在前面（限學生）
+      operationId: getQuizzes
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /quizzes/{quizId}:
     get:
       tags:
@@ -4076,7 +4097,7 @@ paths:
     get:
       tags:
         - Friends
-      summary: 好友與其學習進度（只含數字：本週觀看分鐘、今日目標完成數、連續打卡天數、最近測驗分數）、收到與送出的邀請、我自己的進度（限學生）
+      summary: 好友與其學習進度（只含數字：本週觀看分鐘、今日目標完成數、連續打卡天數、最近一次自我複習分數，不含老師的測驗成績）、收到與送出的邀請、我自己的進度（限學生）
       operationId: getFriends
       security:
         - bearerAuth: []

@@ -272,6 +272,7 @@ export const api = {
     regenerateOutline: (id) => post(`/api/videos/${id}/outline/regenerate`),
   },
   quizzes: {
+    mine: () => get('/api/quizzes'),
     list: (courseId) => get(`/api/courses/${courseId}/quizzes`),
     create: (courseId, body) => post(`/api/courses/${courseId}/quizzes`, body),
     generate: (courseId, body) => post(`/api/courses/${courseId}/quizzes/generate`, body),

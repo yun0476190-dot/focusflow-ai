@@ -13,6 +13,7 @@ const handle = (fn, status = 200) => asyncHandler(async (req, res) => sendSucces
 module.exports = {
   /* quizzes */
   listQuizzes: handle((req) => quizzes.listQuizzes(req.user, req.params.courseId)),
+  listMyQuizzes: handle((req) => quizzes.listMyQuizzes(req.user)),
   createQuiz: handle((req) => quizzes.createQuiz(req.user, req.params.courseId, req.body || {}), 201),
   generateQuiz: handle((req) => quizzes.generateQuiz(req.user, req.params.courseId, req.body || {}), 201),
   getQuiz: handle((req) => quizzes.getQuiz(req.user, req.params.quizId)),

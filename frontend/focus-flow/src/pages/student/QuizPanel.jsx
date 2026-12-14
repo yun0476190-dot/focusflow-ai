@@ -67,7 +67,7 @@ export function QuizReview({ result, onJump }) {
   );
 }
 
-function QuizTake({ quizId, onBack, onJump, isStudent }) {
+function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
   const quiz = useAsync(() => api.quizzes.get(quizId), [quizId]);
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
@@ -116,7 +116,10 @@ function QuizTake({ quizId, onBack, onJump, isStudent }) {
       setResult(graded);
       setAnswering(false);
       setAnswers({});
-      if (graded.saved) quiz.reload({ silent: true });
+      if (graded.saved) {
+        quiz.reload({ silent: true });
+        onSaved();
+      }
       window.scrollTo?.({ top: 0, behavior: 'smooth' });
     } catch (e) {
       toast(e.message, 'critical');
@@ -181,7 +184,7 @@ function QuizTake({ quizId, onBack, onJump, isStudent }) {
         </form>
       ) : result ? (
         <>
-          <QuizReview result={result} onJump={onJump} />
+          <QuizReview result={result} onJump={onJump ? (source) => onJump({ ...source, courseId: data.courseId }) : null} />
           {open ? (
             <div className="quiz-submit">
               <span className="muted small">{result.saved === false ? '預覽結果沒有保存。' : `作答時間 ${formatDateTime(result.attempt.createdAt)}`}</span>
@@ -205,6 +208,7 @@ function QuizCard({ quiz, onOpen }) {
       <div className="grow">
         <strong>{quiz.title}</strong>
         <div className="muted small">
+          {quiz.courseTitle ? `${quiz.courseTitle}・` : ''}
           {quiz.questionCount} 題{quiz.videoTitle ? `・《${quiz.videoTitle}》` : ''}
         </div>
       </div>
@@ -226,25 +230,18 @@ function QuizCard({ quiz, onOpen }) {
   );
 }
 
-/** "測驗" tab of the study page: the course's quizzes, then one quiz to take or review. */
+/**
+ * A list of quizzes, then one quiz to take or review: the student's "測驗" page (every course) and
+ * the teacher's preview in the study page (one course). Which quiz is open lives in ?quiz=.
+ */
 export function QuizPanel({ state, isStudent, onJump }) {
-  const quizParam = useQueryParam('quiz');
-  const [openId, setOpenId] = useState(quizParam || null);
-  useEffect(() => {
-    if (quizParam) setOpenId(quizParam);
-  }, [quizParam]);
+  const openId = useQueryParam('quiz');
+  const open = (id) => setQueryParam('quiz', id);
+  const back = () => setQueryParam('quiz', null);
+  // The list behind an open quiz already shows the new score (and count) when the student returns.
+  const refresh = () => state.reload({ silent: true });
 
-  const open = (id) => {
-    setOpenId(id);
-    setQueryParam('quiz', id);
-  };
-  const back = () => {
-    setOpenId(null);
-    setQueryParam('quiz', null);
-    state.reload({ silent: true });
-  };
-
-  if (openId) return <QuizTake key={openId} quizId={openId} onBack={back} onJump={onJump} isStudent={isStudent} />;
+  if (openId) return <QuizTake key={openId} quizId={openId} onBack={back} onSaved={refresh} onJump={onJump} isStudent={isStudent} />;
   if (state.loading && !state.data) return <Spinner />;
   if (state.error) return <ErrorBox error={state.error} onRetry={state.reload} />;
   const list = state.data || [];

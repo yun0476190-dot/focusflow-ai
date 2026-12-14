@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { NAV } from '../src/components/Layout.jsx';
 import { FeedbackProvider } from '../src/components/ui.jsx';
+import { navigate } from '../src/lib/router.jsx';
 import { addDays, addMonths, dayLabel, monthGrid, taipeiToday, weekLabel } from '../src/lib/calendar.js';
 import { Planner, summarizeDays } from '../src/pages/student/Planner.jsx';
-import { WeeklyQuiz } from '../src/pages/student/WeeklyQuiz.jsx';
+import { Quizzes } from '../src/pages/student/Quizzes.jsx';
+import { SelfReview } from '../src/pages/student/SelfReview.jsx';
 import { Friends } from '../src/pages/student/Friends.jsx';
+import { CourseStudy } from '../src/pages/student/CourseStudy.jsx';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 const json = (data, status = 200) =>
@@ -140,7 +145,72 @@ describe('學習計畫', () => {
   });
 });
 
-describe('每週測驗', () => {
+describe('測驗 page', () => {
+  const todo = { id: 'qz2', courseId: 'c2', courseTitle: '作業系統', title: '排程小考', status: 'published', questionCount: 1, videoTitle: null, mine: null, stats: null };
+  const done = { id: 'qz1', courseId: 'c1', courseTitle: '資料庫系統', title: '第 1 講隨堂測驗', status: 'published', questionCount: 2, videoTitle: '第 1 講', mine: { attemptCount: 1, bestScore: 2, lastScore: 2, total: 2 }, stats: null };
+
+  test('lists the quizzes of every course and returns to the lecture moment in the right course', async () => {
+    window.history.replaceState(null, '', '/quizzes');
+    const question = { id: 'a', prompt: 'FCFS 是什麼？', options: ['先到先服務', '最短優先'], videoId: 'v9', startSec: 75.4 };
+    const graded = { attempt: { id: 't1', score: 1, total: 1, createdAt: '2026-12-14T00:00:00Z' }, results: [{ ...question, answerIndex: 0, explanation: '', choice: 0, correct: true }] };
+    let review = null;
+    mockApi({
+      'GET /api/quizzes': () => [review ? { ...todo, mine: { attemptCount: 1, bestScore: 1, lastScore: 1, total: 1 } } : todo, done],
+      'GET /api/quizzes/qz2': () => ({ ...todo, questions: [question], attempts: review ? [review.attempt] : [], review }),
+      'POST /api/quizzes/qz2/attempts': () => {
+        review = graded;
+        return { ...graded, saved: true };
+      },
+    });
+    renderPage(<Quizzes />);
+    expect(await screen.findByText(/作業系統・/)).toBeTruthy();
+    expect(screen.getByText(/資料庫系統・/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /老師的測驗/ }).textContent).toContain('1'); // one left to take
+
+    fireEvent.click(screen.getByRole('button', { name: '開始作答' }));
+    expect(window.location.search).toBe('?quiz=qz2');
+    fireEvent.click(await screen.findByRole('radio', { name: /先到先服務/ }));
+    fireEvent.click(screen.getByRole('button', { name: '交卷' }));
+    expect(await screen.findByText('答對 1 / 1 題')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('tab', { name: /老師的測驗/ }).textContent).toBe('老師的測驗')); // nothing left
+
+    // The side menu's link clears ?quiz=: the list is back, with the new score.
+    act(() => navigate('/quizzes'));
+    expect((await screen.findByText('排程小考')).closest('li').textContent).toContain('最高 1 / 1');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '查看' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /回到影片講解/ }));
+    expect(window.location.pathname + window.location.search).toBe('/courses/c2?video=v9&t=75');
+  });
+
+  test('self-review is the second tab, kept in the URL', async () => {
+    window.history.replaceState(null, '', '/quizzes');
+    mockApi({ 'GET /api/quizzes': [], 'GET /api/weekly-quizzes': { currentWeekStart: '2026-12-07', previousWeekStart: '2026-11-30', items: [] } });
+    renderPage(<Quizzes />);
+    expect(await screen.findByText('老師還沒有發布測驗。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '自我複習' }));
+    expect(window.location.search).toBe('?tab=review');
+    expect(await screen.findByRole('button', { name: '幫我出題' })).toBeTruthy();
+  });
+
+  test('links from earlier notifications (course page, ?tab=quiz) lead to the new page for students only', async () => {
+    mockApi({});
+    window.history.replaceState(null, '', '/courses/c1?tab=quiz&quiz=qz1');
+    renderPage(<CourseStudy courseId="c1" user={{ id: 'u1', role: 'student' }} />);
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/quizzes?quiz=qz1'));
+    cleanup();
+    window.history.replaceState(null, '', '/courses/c1?view=study&tab=quiz');
+    renderPage(<CourseStudy courseId="c1" user={{ id: 't1', role: 'teacher' }} />);
+    await screen.findByText('找不到這門課');
+    expect(window.location.pathname).toBe('/courses/c1');
+  });
+
+  test('the side menu has it for students, and only once', () => {
+    expect(NAV.student.filter((item) => item.label.includes('測驗'))).toEqual([{ to: '/quizzes', label: '測驗', icon: 'quiz' }]);
+  });
+});
+
+describe('自我複習', () => {
   const list = (items) => ({ currentWeekStart: '2026-12-07', previousWeekStart: '2026-11-30', items });
   const quiz = {
     id: 'q1',
@@ -177,8 +247,8 @@ describe('每週測驗', () => {
         ],
       },
     });
-    renderPage(<WeeklyQuiz />);
-    fireEvent.click(await screen.findByRole('button', { name: '產生測驗' }));
+    renderPage(<SelfReview />);
+    fireEvent.click(await screen.findByRole('button', { name: '幫我出題' }));
     expect(await screen.findByText('外來鍵用來維持參考完整性')).toBeTruthy();
     expect(calls.find((c) => c.key === 'POST /api/weekly-quizzes/generate').body).toEqual({ week: 'current', regenerate: false });
 
@@ -203,18 +273,18 @@ describe('每週測驗', () => {
       'GET /api/weekly-quizzes': list([]),
       'POST /api/weekly-quizzes/generate': json({ code: 'NO_STUDY_MATERIAL', message: '這週還沒有足夠的學習紀錄' }, 422),
     });
-    renderPage(<WeeklyQuiz />);
-    fireEvent.click(await screen.findByRole('button', { name: '產生測驗' }));
+    renderPage(<SelfReview />);
+    fireEvent.click(await screen.findByRole('button', { name: '幫我出題' }));
     expect(await screen.findByText('這週還沒有足夠的學習紀錄')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '產生測驗' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '幫我出題' })).toBeTruthy();
   });
 
   test('the previous week is its own tab and asks the server for last week', async () => {
     const calls = mockApi({ 'GET /api/weekly-quizzes': list([]), 'POST /api/weekly-quizzes/generate': json({ code: 'NO_STUDY_MATERIAL', message: '上週沒有足夠的學習紀錄可以出題' }, 422) });
-    renderPage(<WeeklyQuiz />);
-    await screen.findByRole('button', { name: '產生測驗' });
-    fireEvent.click(screen.getByRole('tab', { name: '上週' }));
-    fireEvent.click(screen.getByRole('button', { name: '產生測驗' }));
+    renderPage(<SelfReview />);
+    await screen.findByRole('button', { name: '幫我出題' });
+    fireEvent.click(screen.getByRole('button', { name: '上週' }));
+    fireEvent.click(screen.getByRole('button', { name: '幫我出題' }));
     await screen.findByText('上週沒有足夠的學習紀錄可以出題');
     expect(calls.find((c) => c.key === 'POST /api/weekly-quizzes/generate').body.week).toBe('previous');
   });

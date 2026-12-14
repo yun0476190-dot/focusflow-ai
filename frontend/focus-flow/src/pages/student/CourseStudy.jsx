@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAsync, useDocumentTitle, usePublicConfig } from '../../lib/hooks.js';
-import { Link, setQueryParam, useQueryParam } from '../../lib/router.jsx';
+import { Link, navigate, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
 import { Badge, Button, Empty, ErrorBox, Field, LoadError, Modal, Spinner, onTabListKeyDown, useConfirm, useToast } from '../../components/ui.jsx';
@@ -764,6 +764,12 @@ export function CourseStudy({ courseId, user }) {
   const quizzes = useAsync(() => api.quizzes.list(courseId), [courseId]);
   const videoParam = useQueryParam('video');
   const tabParam = useQueryParam('tab');
+  // ?video=…&t=90 (from a graded quiz): that video opens at that second instead of the resume point.
+  const linkedStart = useRef(undefined);
+  if (linkedStart.current === undefined) {
+    const t = new URLSearchParams(window.location.search).get('t');
+    linkedStart.current = videoParam && /^\d+$/.test(t || '') ? { videoId: videoParam, sec: Number(t) } : null;
+  }
   const [currentTime, setCurrentTime] = useState(0);
   const [tab, setTab] = useState(LINKED_TABS.includes(tabParam) ? tabParam : 'transcript');
   const [practiceSeed, setPracticeSeed] = useState(null);
@@ -799,9 +805,10 @@ export function CourseStudy({ courseId, user }) {
     } else if (tabParam === 'faq') {
       setTab('faq');
       commonQuestions.reload({ silent: true });
-    } else if (tabParam === 'quiz') {
-      setTab('quiz');
-      quizzes.reload({ silent: true });
+    } else if (tabParam === 'quiz' && user.role === 'student') {
+      // Students take quizzes on their own page; notifications sent earlier still link here.
+      const quizId = new URLSearchParams(window.location.search).get('quiz');
+      navigate(quizId ? `/quizzes?quiz=${encodeURIComponent(quizId)}` : '/quizzes', { replace: true });
     } else if (LINKED_TABS.includes(tabParam)) {
       setTab(tabParam);
     }
@@ -864,9 +871,13 @@ export function CourseStudy({ courseId, user }) {
     if (!selected) return;
     const fromCitation = citationTarget.current === selected.id;
     citationTarget.current = null;
-    const resume = !fromCitation && selected.resumeSec ? selected.resumeSec : null;
+    // The link's start time counts once: later visits to that video resume as usual.
+    if (linkedStart.current && linkedStart.current.videoId !== selected.id) linkedStart.current = null;
+    const linked = linkedStart.current;
+    const resume = !fromCitation && !linked && selected.resumeSec ? selected.resumeSec : null;
     setResumedFrom(resume);
-    setCurrentTime(resume || 0);
+    setCurrentTime(linked?.sec ?? resume ?? 0);
+    if (linked) setQueryParam('t', null);
     if (isStudent) api.courses.videoOpened(courseId, selected.id).catch(() => {});
   }, [selected?.id, courseId, isStudent]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -944,15 +955,14 @@ export function CourseStudy({ courseId, user }) {
 
   const watchedCount = list.filter((v) => v.watched).length;
   const watchedPct = list.length ? Math.round((watchedCount / list.length) * 100) : 0;
-  // Quizzes a student has not taken yet (counted on the tab, offered under the lecture).
-  const openQuizzes = (quizzes.data || []).filter((q) => q.status === 'published' && !q.mine);
-  const lectureQuiz = isStudent && selected ? openQuizzes.find((q) => q.videoId === selected.id) : null;
-  const showQuizTab = !isStudent || (quizzes.data || []).length > 0 || tab === 'quiz';
+  // A quiz on this lecture the student has not taken yet, offered under the player.
+  const lectureQuiz = isStudent && selected ? (quizzes.data || []).find((q) => q.status === 'published' && !q.mine && q.videoId === selected.id) : null;
   const studyTabs = [
     ['transcript', '逐字稿'],
     ['outline', '章節重點'],
     ['notes', '筆記'],
-    ...(showQuizTab ? [['quiz', '測驗', isStudent ? openQuizzes.length : 0]] : []),
+    // Teachers preview quizzes here; students have them in the side menu.
+    ...(isStudent ? [] : [['quiz', '測驗']]),
     ['discuss', '討論區'],
     ['announcements', '課程公告', announcements.data?.length],
     ['about', '課程介紹'],
@@ -960,10 +970,6 @@ export function CourseStudy({ courseId, user }) {
     ...(showFaq ? [['faq', '常見問題', faqCount]] : []),
     ...(isStudent ? [['ask', '問老師']] : []),
   ];
-  const openQuiz = (quizId) => {
-    setQueryParam('quiz', quizId);
-    showTab('quiz');
-  };
   const focusTab = studyTabs.some(([value]) => value === tab) ? tab : 'transcript';
   return (
     <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}`}>
@@ -997,7 +1003,7 @@ export function CourseStudy({ courseId, user }) {
                   key={selected.id}
                   ref={player}
                   video={selected}
-                  startAt={citationTarget.current === selected.id ? null : selected.resumeSec ?? null}
+                  startAt={citationTarget.current === selected.id ? null : linkedStart.current?.videoId === selected.id ? linkedStart.current.sec : selected.resumeSec ?? null}
                   onReport={onReport}
                   onTime={setCurrentTime}
                 />
@@ -1016,9 +1022,9 @@ export function CourseStudy({ courseId, user }) {
                   <span className="grow">
                     這一講有隨堂測驗：<strong>{lectureQuiz.title}</strong>（{lectureQuiz.questionCount} 題）
                   </span>
-                  <Button size="sm" variant="primary" onClick={() => openQuiz(lectureQuiz.id)}>
+                  <Link to={`/quizzes?quiz=${lectureQuiz.id}`} className="btn btn-primary btn-sm">
                     開始作答
-                  </Button>
+                  </Link>
                 </div>
               ) : null}
             </>
@@ -1058,8 +1064,8 @@ export function CourseStudy({ courseId, user }) {
               currentTime={currentTime}
               onJump={jumpTo}
             />
-          ) : tab === 'quiz' && showQuizTab ? (
-            <QuizPanel state={quizzes} isStudent={isStudent} onJump={jumpTo} />
+          ) : tab === 'quiz' && !isStudent ? (
+            <QuizPanel state={quizzes} isStudent={false} onJump={jumpTo} />
           ) : tab === 'discuss' ? (
             <DiscussionBoard courseId={courseId} video={selected} currentTime={currentTime} onJump={jumpTo} />
           ) : tab === 'announcements' ? (

@@ -14,7 +14,7 @@ export const NAV = {
     { to: '/courses', label: '我的課程', icon: 'book' },
     { to: '/focus', label: '專注打卡', icon: 'list' },
     { to: '/planner', label: '學習計畫', icon: 'calendar' },
-    { to: '/weekly-quiz', label: '每週測驗', icon: 'quiz' },
+    { to: '/quizzes', label: '測驗', icon: 'quiz' },
     { to: '/friends', label: '學習好友', icon: 'users' },
     { to: '/line', label: 'LINE 助教', icon: 'line' },
     { to: '/shorts', label: '短影片牆', icon: 'film' },

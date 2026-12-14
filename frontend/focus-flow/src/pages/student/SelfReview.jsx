@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { useAsync, useDocumentTitle } from '../../lib/hooks.js';
+import { useAsync } from '../../lib/hooks.js';
 import { weekLabel } from '../../lib/calendar.js';
 import { Link } from '../../lib/router.jsx';
-import { Alert, Button, Card, Empty, ErrorBox, PageHeader, Spinner, Tabs, useConfirm, useToast } from '../../components/ui.jsx';
+import { Alert, Button, Card, Empty, ErrorBox, Spinner, useConfirm, useToast } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icons.jsx';
 
 const SOURCE_LABELS = { video: '課程影片', qa: 'AI 助教問答' };
@@ -116,17 +116,20 @@ function ReviewSheet({ quiz, onRetake }) {
   );
 }
 
-export function WeeklyQuiz() {
-  useDocumentTitle('每週測驗');
+/**
+ * "自我複習" on the quiz page: true/false questions written by the language model from what this
+ * student watched and asked the AI assistant this week (or last week). Only the student sees them.
+ */
+export function SelfReview() {
   const toast = useToast();
   const confirm = useConfirm();
   const list = useAsync(() => api.weeklyQuizzes.list(), []);
-  const [tab, setTab] = useState('current');
+  const [week, setWeek] = useState('current');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [retaking, setRetaking] = useState(false);
 
-  const weekStart = list.data ? (tab === 'current' ? list.data.currentWeekStart : list.data.previousWeekStart) : null;
+  const weekStart = list.data ? (week === 'current' ? list.data.currentWeekStart : list.data.previousWeekStart) : null;
   const summary = list.data?.items.find((item) => item.weekStart === weekStart) || null;
   const detail = useAsync(() => api.weeklyQuizzes.get(summary.id), [summary?.id], { skip: !summary });
   const quiz = summary && detail.data?.id === summary.id ? detail.data : null;
@@ -134,14 +137,14 @@ export function WeeklyQuiz() {
   useEffect(() => {
     setNotice(null);
     setRetaking(false);
-  }, [tab]);
+  }, [week]);
 
   const generate = async (regenerate = false) => {
     if (regenerate && !(await confirm({ title: '重新出題', message: '會用同樣的學習內容重新產生題目，目前的作答紀錄會被清除。確定嗎？', confirmText: '重新出題' }))) return;
     setBusy(true);
     setNotice(null);
     try {
-      const result = await api.weeklyQuizzes.generate({ week: tab, regenerate });
+      const result = await api.weeklyQuizzes.generate({ week, regenerate });
       detail.setData(result.quiz);
       setRetaking(false);
       await list.reload({ silent: true });
@@ -162,20 +165,24 @@ export function WeeklyQuiz() {
 
   return (
     <>
-      <PageHeader title="每週測驗" subtitle="用你這週看過的影片和問過 AI 助教的內容，出是非題幫你複習" />
-      <Tabs
-        tabs={[
-          { value: 'current', label: '本週', count: null },
-          { value: 'previous', label: '上週' },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      <div className="review-intro">
+        <p className="muted">AI 用你看過的影片和問過 AI 助教的問題，出是非題幫你複習。只有你自己看得到題目，不算老師的成績。</p>
+        <div className="segmented segmented-sm" role="group" aria-label="複習哪一週">
+          {[
+            ['current', '本週'],
+            ['previous', '上週'],
+          ].map(([value, label]) => (
+            <button key={value} type="button" className={week === value ? 'active' : ''} aria-pressed={week === value} onClick={() => setWeek(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading && !list.data ? (
         <Spinner />
       ) : weekStart ? (
-        <Card title={`${weekLabel(weekStart)} 的測驗`} subtitle={quiz ? `根據 ${quiz.sourceSummary?.videos ?? 0} 支影片與 ${quiz.sourceSummary?.qa ?? 0} 則 AI 問答出題` : undefined}>
+        <Card title={`${weekLabel(weekStart)} 的複習題`} subtitle={quiz ? `根據 ${quiz.sourceSummary?.videos ?? 0} 支影片與 ${quiz.sourceSummary?.qa ?? 0} 則 AI 問答出題` : undefined}>
           {notice ? <Alert tone="info">{notice}</Alert> : null}
           {!summary ? (
             busy ? (
@@ -183,14 +190,14 @@ export function WeeklyQuiz() {
             ) : (
               <Empty
                 icon="quiz"
-                title={tab === 'current' ? '還沒有本週的測驗' : '還沒有上週的測驗'}
+                title={week === 'current' ? '本週還沒有複習題' : '上週還沒有複習題'}
                 action={
                   <Button variant="primary" icon="sparkle" onClick={() => generate(false)}>
-                    產生測驗
+                    幫我出題
                   </Button>
                 }
               >
-                會從 {tab === 'current' ? '這週' : '上週'}實際播放過的影片段落，以及你問過 AI 助教的問題中出 5–10 題是非題。
+                會從你{week === 'current' ? '這週' : '上週'}實際播放過的影片段落，以及你問過 AI 助教的問題中出 5–10 題是非題。
               </Empty>
             )
           ) : detail.loading && !quiz ? (

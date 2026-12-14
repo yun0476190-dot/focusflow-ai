@@ -11,7 +11,7 @@ import { LinePage } from './pages/student/LinePage.jsx';
 import { FocusPage } from './pages/student/FocusPage.jsx';
 import { ShortsWall } from './pages/student/ShortsWall.jsx';
 import { Planner } from './pages/student/Planner.jsx';
-import { WeeklyQuiz } from './pages/student/WeeklyQuiz.jsx';
+import { Quizzes } from './pages/student/Quizzes.jsx';
 import { Friends } from './pages/student/Friends.jsx';
 import { TeacherHome } from './pages/teacher/TeacherHome.jsx';
 import { CourseList } from './pages/teacher/Courses.jsx';
@@ -52,7 +52,7 @@ const ROUTES = {
     ['/courses/:courseId', (p, user) => <CourseStudy key={p.courseId} courseId={p.courseId} user={user} />],
     ['/focus', () => <FocusPage />],
     ['/planner', () => <Planner />],
-    ['/weekly-quiz', () => <WeeklyQuiz />],
+    ['/quizzes', () => <Quizzes />],
     ['/friends', () => <Friends />],
     ['/line', (p, user) => <LinePage user={user} />],
     ...COMMON,

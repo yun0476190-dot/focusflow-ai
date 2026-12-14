@@ -29,7 +29,7 @@ export function ProgressFacts({ progress }) {
       </div>
       <div>
         <dt>
-          <Icon name="quiz" size={14} /> 最近測驗
+          <Icon name="quiz" size={14} /> 自我複習
         </dt>
         <dd>{latestQuiz ? `${latestQuiz.score} / ${latestQuiz.total}` : '—'}</dd>
       </div>
@@ -110,7 +110,7 @@ export function Friends() {
             </div>
           )}
           <ErrorBox error={code.error} onRetry={code.reload} />
-          <p className="muted small">好友只看得到數字（觀看時間、目標完成數、連續打卡天數、測驗分數），看不到你的提問、目標內容或註解。</p>
+          <p className="muted small">好友只看得到數字（觀看時間、目標完成數、連續打卡天數、最近一次自我複習的分數），看不到你的提問、目標內容、註解，也看不到老師測驗的成績。</p>
         </Card>
         <Card title="用代碼加好友">
           <form className="stack" onSubmit={send}>

@@ -8,6 +8,7 @@
  * They may retake a quiz; the teacher's results use each student's first try, so the numbers
  * show what students understood rather than what they memorised from the answer sheet.
  */
+const Course = require('../models/course.model');
 const Quiz = require('../models/quiz.model');
 const QuizAttempt = require('../models/quizAttempt.model');
 const Video = require('../models/video.model');
@@ -22,7 +23,7 @@ const { transcriptForPrompt, parseClock } = require('../utils/transcriptPrompt')
 const { truncate } = require('../utils/textEncoding');
 const logger = require('../utils/logger');
 const llm = require('./llmClient.service');
-const { loadCourse, loadAccessibleCourse, loadCourseVideo, assertCanAccessCourse, assertCanManageCourse, canManageCourse, isStudent } = require('./courseAccess.service');
+const { loadCourse, loadAccessibleCourse, loadCourseVideo, assertCanAccessCourse, assertCanManageCourse, canManageCourse, isStudent, listAccessibleCourseIdsForStudent } = require('./courseAccess.service');
 
 const S = QUIZ_STATUSES;
 const MAX_QUESTIONS = 30;
@@ -206,6 +207,25 @@ async function listQuizzes(user, courseId) {
   );
 }
 
+/** The student's "測驗" page: quizzes of every course they are in, the ones still to take first. */
+async function listMyQuizzes(user) {
+  const courseIds = await listAccessibleCourseIdsForStudent(user._id);
+  if (!courseIds.length) return [];
+  const quizzes = await Quiz.find({ courseId: { $in: courseIds }, status: { $in: VISIBLE_TO_STUDENTS } }).sort({ publishedAt: -1 }).limit(200);
+  const [titles, mine, courses] = await Promise.all([
+    videoTitlesFor(quizzes.map((q) => q.videoId)),
+    myStats(user, quizzes.map((q) => q._id)),
+    Course.find({ _id: { $in: courseIds } }).select('title').lean(),
+  ]);
+  const courseTitles = new Map(courses.map((c) => [String(c._id), c.title]));
+  const list = quizzes.map((quiz) => ({
+    ...presentQuiz(quiz, { videoTitle: quiz.videoId ? titles.get(String(quiz.videoId)) || null : null, mine: mine.get(String(quiz._id)) || null }),
+    courseTitle: courseTitles.get(String(quiz.courseId)) || null,
+  }));
+  const todo = (quiz) => quiz.status === S.PUBLISHED && !quiz.mine;
+  return [...list.filter(todo), ...list.filter((quiz) => !todo(quiz))];
+}
+
 /* ------------------------------------------------------------------ one quiz */
 
 function reviewOf(quiz, attempt) {
@@ -279,7 +299,7 @@ async function notifyPublished(quiz, course, user) {
       content: `共 ${quiz.questions.length} 題，交卷後可以看到答案與解析，也能跳到影片中講解的地方。`,
       createdBy: user._id,
       courseIds: [course._id],
-      link: `/courses/${course._id}?tab=quiz&quiz=${quiz._id}`,
+      link: `/quizzes?quiz=${quiz._id}`,
       dedupeKey: `quiz:${quiz._id}`,
     })),
     { ordered: false },
@@ -543,6 +563,7 @@ async function courseQuizSummary(courseId) {
 
 module.exports = {
   listQuizzes,
+  listMyQuizzes,
   getQuiz,
   createQuiz,
   updateQuiz,

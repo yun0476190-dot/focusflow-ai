@@ -165,6 +165,7 @@ router.post('/teacher-questions/:teacherQuestionId/close', staff, teacherQuestio
 router.get('/courses/:courseId/quizzes', learning.listQuizzes);
 router.post('/courses/:courseId/quizzes', staff, learning.createQuiz);
 router.post('/courses/:courseId/quizzes/generate', staff, learning.generateQuiz);
+router.get('/quizzes', studentOnly, learning.listMyQuizzes);
 router.get('/quizzes/:quizId', learning.getQuiz);
 router.patch('/quizzes/:quizId', staff, learning.updateQuiz);
 router.delete('/quizzes/:quizId', staff, learning.deleteQuiz);

@@ -66,6 +66,42 @@ const QUESTIONS = (videoId) => [
 
 // --- quizzes ----------------------------------------------------------------------------------
 
+test('GET /api/quizzes gathers the quizzes of every course a student is in, the ones to do first', async () => {
+  const { teacher, student, outsider, course } = await setup();
+  const other = await h.createCourse(teacher.user, { title: '作業系統' });
+  const hidden = await h.createCourse(teacher.user, { title: '未加入的課' });
+  await h.enroll(student.user, other);
+  const add = async (target, title, publish = true) => {
+    const body = { title, questions: [{ prompt: '1 + 1？', options: ['2', '3'], answerIndex: 0 }] };
+    const { id } = (await h.call('POST', `/api/courses/${target._id}/quizzes`, { token: teacher.token, body })).body.data;
+    if (publish) assert.equal((await h.call('POST', `/api/quizzes/${id}/publish`, { token: teacher.token })).status, 200);
+    return id;
+  };
+  await add(course, '還沒做');
+  await add(course, '草稿', false);
+  await add(hidden, '別門課');
+  const closed = await add(other, '已關閉');
+  await h.call('POST', `/api/quizzes/${closed}/close`, { token: teacher.token });
+  const done = await add(other, '做過了');
+  await h.call('POST', `/api/quizzes/${done}/attempts`, { token: student.token, body: { answers: [0] } });
+
+  const list = await h.call('GET', '/api/quizzes', { token: student.token });
+  assert.equal(list.status, 200, list.text);
+  assert.deepEqual(list.body.data.map((q) => [q.title, q.courseTitle, q.status, q.mine?.bestScore ?? null]), [
+    ['還沒做', '資料庫', 'published', null],
+    ['做過了', '作業系統', 'published', 1],
+    ['已關閉', '作業系統', 'closed', null],
+  ]);
+  assert.equal(list.body.data[0].questions, null); // the list never carries questions or answers
+  assert.equal(list.body.data[0].stats, null);
+  assert.deepEqual((await h.call('GET', '/api/quizzes', { token: outsider.token })).body.data, []);
+  assert.equal((await h.call('GET', '/api/quizzes', { token: teacher.token })).status, 403);
+
+  // A course the student has left takes its quizzes with it.
+  await h.models.Enrollment.deleteOne({ courseId: other._id, studentId: student.user._id });
+  assert.deepEqual((await h.call('GET', '/api/quizzes', { token: student.token })).body.data.map((q) => q.title), ['還沒做']);
+});
+
 test('a quiz goes draft -> published -> answered -> closed; students never see answers before submitting', async () => {
   const { teacher, student, classmate, outsider, course, video } = await setup();
   const base = `/api/courses/${course._id}/quizzes`;
@@ -90,7 +126,7 @@ test('a quiz goes draft -> published -> answered -> closed; students never see a
   assert.equal(published.body.data.status, 'published');
   const notes = await h.models.Notification.find({ source: 'quiz_published' }).lean();
   assert.equal(notes.length, 2);
-  assert.equal(notes[0].link, `/courses/${course._id}?tab=quiz&quiz=${quiz.id}`);
+  assert.equal(notes[0].link, `/quizzes?quiz=${quiz.id}`);
   // Publishing again does not notify twice.
   await h.call('POST', `/api/quizzes/${quiz.id}/publish`, { token: teacher.token });
   assert.equal(await h.models.Notification.countDocuments({ source: 'quiz_published' }), 2);

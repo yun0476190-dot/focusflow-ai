@@ -4793,6 +4793,21 @@ input[type='file'].input {
   align-items: flex-start;
 }
 
+.review-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.review-intro p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+.review-intro .segmented {
+  flex: none;
+}
 .weekly-list {
   list-style: none;
   margin: 12px 0;
