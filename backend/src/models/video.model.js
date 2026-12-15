@@ -57,9 +57,13 @@ const videoSchema = new Schema(
     // Only Pipeline metadata records carry videoId; app-owned videos omit it (sparse unique).
     videoId: { type: String, trim: true, unique: true, sparse: true },
     fileName: { type: String, trim: true, default: null },
+    // The uploaded file in GridFS (bucket videoFiles): survives the host wiping its disk.
+    fileId: { type: Schema.Types.ObjectId, default: null },
+    // Disk copy: the pipeline reads it; rebuilt from fileId when the disk was wiped.
     filePath: { type: String, trim: true, default: null },
     audioPath: { type: String, trim: true, default: null },
     // Optional teacher-provided subtitles (.srt/.vtt): used as the transcript instead of STT.
+    subtitleFileId: { type: Schema.Types.ObjectId, default: null },
     subtitlePath: { type: String, trim: true, default: null },
     durationSec: { type: Number, default: null, min: 0 },
     week: { type: Number, default: null, min: 0 },

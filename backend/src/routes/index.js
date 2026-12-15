@@ -135,6 +135,7 @@ router.post('/video-batches/:batchId/retry', staff, video.retryBatch);
 
 router.get('/videos/:videoId', video.get);
 router.patch('/videos/:videoId', staff, video.update);
+router.put('/videos/:videoId/file', staff, uploadSingleVideo, video.restoreFile);
 router.delete('/videos/:videoId', staff, video.remove);
 router.get('/videos/:videoId/transcript', video.transcript);
 router.post('/videos/:videoId/transcript/replace', staff, video.replaceInTranscript);

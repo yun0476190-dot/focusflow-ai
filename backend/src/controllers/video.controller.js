@@ -29,6 +29,9 @@ module.exports = {
   processingStatus: asyncHandler(async (req, res) => {
     sendSuccess(res, await videoService.getProcessingStatus(req.user, req.params.videoId));
   }),
+  restoreFile: asyncHandler(async (req, res) => {
+    sendSuccess(res, await videoService.restoreVideoFile(req.user, req.params.videoId, req.file, req.subtitleFile));
+  }),
   retryProcessing: asyncHandler(async (req, res) => {
     sendSuccess(res, await videoService.retryProcessing(req.user, req.params.videoId));
   }),

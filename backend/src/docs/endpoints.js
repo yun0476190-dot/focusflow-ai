@@ -108,6 +108,7 @@ module.exports = [
   ['POST', '/api/videos/{videoId}/transcript/replace', 'Videos', 'staff', '逐字稿尋找與取代（重新計算向量並清除相關課程的 FAQ 快取）', { find: '外來建', replace: '外來鍵' }],
   ['PATCH', '/api/videos/{videoId}/transcript/{segmentId}', 'Videos', 'staff', '修改一段逐字稿（重新計算向量、保留修改紀錄、清除相關課程的 FAQ 快取）', { text: '外來鍵用來維持參考完整性。' }],
   ['GET', '/api/videos/{videoId}/processing', 'Videos', 'staff', '處理狀態、片段數與佇列'],
+  ['PUT', '/api/videos/{videoId}/file', 'Videos', 'staff', '補上遺失的影片檔（multipart: video, subtitle?）：保留逐字稿、章節、測驗與筆記；處理失敗的影片會重新處理', 'multipart'],
   ['POST', '/api/videos/{videoId}/processing/retry', 'Videos', 'staff', 'failed → queued'],
   ['POST', '/api/videos/{videoId}/youtube/retry', 'Videos', 'staff', '重試 YouTube 上傳（僅 retrySafe）'],
   ['POST', '/api/videos/{videoId}/media-token', 'Videos', 'user', '取得本機影片播放 token'],

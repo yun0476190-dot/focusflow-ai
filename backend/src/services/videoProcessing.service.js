@@ -15,6 +15,7 @@ const sttProcess = require('./sttProcess.service');
 const { clearFaqsForVideoCourses } = require('./faqCache.service');
 const { fanoutVideoCompletedNotifications } = require('./notification.service');
 const youtubeUpload = require('./youtubeUpload.service');
+const videoFiles = require('./videoFileStore.service');
 
 const S = VIDEO_PROCESSING_STATUSES;
 
@@ -107,9 +108,39 @@ async function failVideoProcessing(videoId, { errorCode = 'PIPELINE_FAILED', err
   throw transitionError(video.processing.status, S.FAILED);
 }
 
+const onDisk = (filePath) => Boolean(filePath && fs.existsSync(filePath));
+
 function sourceAvailable(video) {
-  if (video.sourceType === VIDEO_SOURCE_TYPES.UPLOAD) return Boolean(video.filePath && fs.existsSync(video.filePath));
+  if (video.sourceType === VIDEO_SOURCE_TYPES.UPLOAD) return Boolean(video.fileId) || onDisk(video.filePath);
   return Boolean(video.sourceUrl);
+}
+
+/**
+ * The pipeline reads local files. When the host's disk was wiped (every deploy or restart on
+ * the free plan), download the video and its subtitle back from the database first, and
+ * remember where. Returns null when ready, or the reason it cannot be processed.
+ */
+async function ensureLocalSources(video) {
+  const set = {};
+  try {
+    if (video.sourceType === VIDEO_SOURCE_TYPES.UPLOAD && !onDisk(video.filePath)) {
+      if (!video.fileId) return { errorCode: 'VIDEO_SOURCE_MISSING', errorMessage: '找不到原始影片檔，請在影片列表按「補上影片檔」重新上傳' };
+      const extension = path.extname(video.fileName || video.filePath || '') || '.mp4';
+      set.filePath = await videoFiles.downloadVideoFile(video.fileId, path.join(env.upload.dir, 'videos', `${video._id}${extension}`));
+    }
+    if (video.subtitleFileId && !onDisk(video.subtitlePath)) {
+      const extension = path.extname(video.subtitlePath || '') || '.srt';
+      set.subtitlePath = await videoFiles.downloadVideoFile(video.subtitleFileId, path.join(env.upload.dir, 'videos', `${video._id}-subtitle${extension}`));
+    }
+  } catch (error) {
+    logger.warn('video_source_download_failed', { videoId: String(video._id), error: error.message });
+    return { errorCode: 'VIDEO_SOURCE_MISSING', errorMessage: `無法從資料庫取回影片檔：${error.message}` };
+  }
+  if (Object.keys(set).length) {
+    Object.assign(video, set);
+    await Video.updateOne({ _id: video._id }, { $set: set });
+  }
+  return null;
 }
 
 /** failed -> queued (manual retry). The caller has already checked manage permission. */
@@ -179,13 +210,24 @@ async function reconcileAfterExit(videoId, result) {
 async function runSingleVideoJob(videoId) {
   const video = await Video.findById(videoId);
   if (!video || video.processing.status !== S.QUEUED) return;
+  const missing = await ensureLocalSources(video);
+  if (missing) {
+    await failVideoProcessing(video._id, missing);
+    return;
+  }
   const result = await sttProcess.runPipeline(env.stt.scriptPath, buildPipelineArgs(video));
   if (result.code !== 0) logger.warn('pipeline_exit_nonzero', { videoId: String(videoId), code: result.code, stderr: result.stderrTail.slice(-500) });
   await reconcileAfterExit(videoId, result);
 }
 
 async function runBatchJob(batchKey, videoIds) {
-  const videos = await Video.find({ _id: { $in: videoIds }, 'processing.status': S.QUEUED }).lean();
+  const queued = await Video.find({ _id: { $in: videoIds }, 'processing.status': S.QUEUED }).lean();
+  const videos = [];
+  for (const video of queued) {
+    const missing = await ensureLocalSources(video);
+    if (missing) await failVideoProcessing(video._id, missing);
+    else videos.push(video);
+  }
   if (!videos.length) return;
   const requestPath = path.join(os.tmpdir(), `focusflow-${batchKey}-${Date.now()}.json`);
   await fs.promises.writeFile(
@@ -245,5 +287,6 @@ module.exports = {
   recoverQueuedVideos,
   reconcileAfterExit,
   buildPipelineArgs,
+  ensureLocalSources,
   runCompletionSideEffects,
 };

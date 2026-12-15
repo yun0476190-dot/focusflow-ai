@@ -2570,6 +2570,39 @@ paths:
           required: true
           schema:
             type: string
+  /videos/{videoId}/file:
+    put:
+      tags:
+        - Videos
+      summary: '補上遺失的影片檔（multipart: video, subtitle?）：保留逐字稿、章節、測驗與筆記；處理失敗的影片會重新處理（限教師／管理員）'
+      operationId: putVideosByVideoIdFile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
   /videos/{videoId}/processing/retry:
     post:
       tags:

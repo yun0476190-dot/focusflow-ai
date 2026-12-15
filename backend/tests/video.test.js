@@ -14,6 +14,20 @@ before(h.startServer);
 after(h.stopServer);
 beforeEach(h.resetDb);
 
+const storedFileCount = () => require('mongoose').connection.db.collection('videoFiles.files').countDocuments();
+
+const srtForm = (videoBuffer, name = 'v.mp4') => {
+  const form = h.videoForm('video', [{ name, buffer: videoBuffer }]);
+  form.append('subtitle', new Blob(['1\n00:00:00,000 --> 00:00:04,000\n交易具有原子性\n'], { type: 'application/x-subrip' }), '字幕.srt');
+  return form;
+};
+
+/** What a deploy on the free host does: the disk copies are gone, the database is not. */
+async function wipeDisk(videoId) {
+  const video = await h.models.Video.findById(videoId).lean();
+  for (const file of [video.filePath, video.subtitlePath]) if (file) fs.rmSync(file, { force: true });
+}
+
 async function setup() {
   const teacher = await h.createUser('teacher');
   const student = await h.createUser('student');
@@ -202,6 +216,7 @@ test('deleting a video removes segments, files, notifications and FAQ', async ()
   });
   const id = created.body.data.id;
   const filePath = (await h.models.Video.findById(id).lean()).filePath;
+  assert.equal(await storedFileCount(), 1);
   await h.call('POST', `/api/internal/videos/${id}/processing/start`, { headers: SECRET, body: {} });
   const busy = await h.call('DELETE', `/api/videos/${id}`, { token: teacher.token });
   assert.equal(busy.body.error.code, 'VIDEO_PROCESSING_IN_PROGRESS');
@@ -216,6 +231,7 @@ test('deleting a video removes segments, files, notifications and FAQ', async ()
   assert.equal(await h.models.Notification.countDocuments({ videoId: id }), 0);
   assert.equal(await h.models.Faq.countDocuments({ courseId: course._id }), 0);
   assert.equal(fs.existsSync(filePath), false);
+  assert.equal(await storedFileCount(), 0, 'the database copy is deleted too');
 });
 
 test('batch upload: per-item duplicates and failures, derived status, retry', async () => {
@@ -270,4 +286,145 @@ test('deriveBatchStatus rules', () => {
   assert.equal(deriveBatchStatus([item('1'), item('2')], map([['1', vid('completed')], ['2', vid('failed')]])), 'partial');
   assert.equal(deriveBatchStatus([item('1')], map([['1', vid('failed')]])), 'failed');
   assert.equal(deriveBatchStatus([item(null, 'failed')], map([])), 'failed');
+});
+
+test('uploads are kept in the database: after the disk is wiped they still play and can be processed', async () => {
+  const { ensureLocalSources, buildPipelineArgs } = require('../src/services/videoProcessing.service');
+  const { teacher, student, course } = await setup();
+  const original = h.fakeMp4('kept');
+  const created = await h.call('POST', `/api/courses/${course._id}/videos`, { token: teacher.token, form: srtForm(original, '第四講.mp4') });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.hasFile, true);
+  assert.equal(created.body.data.fileMissing, false);
+  const id = created.body.data.id;
+  const saved = await h.models.Video.findById(id).lean();
+  assert.ok(saved.fileId && saved.subtitleFileId, 'video and subtitle are stored in GridFS');
+  assert.equal(await storedFileCount(), 2);
+
+  await h.models.Video.updateOne({ _id: id }, { $set: { 'processing.status': 'completed' } });
+  await wipeDisk(id);
+  const listed = await h.call('GET', `/api/courses/${course._id}/videos`, { token: teacher.token });
+  const row = listed.body.data.find((v) => v.id === id);
+  assert.equal(row.playback.type, 'local');
+  assert.equal(row.fileMissing, false);
+
+  const issued = await h.call('POST', `/api/videos/${id}/media-token`, { token: student.token });
+  assert.equal(issued.status, 200, JSON.stringify(issued.body));
+  const full = await fetch(`${h.baseUrl()}${issued.body.data.url}`);
+  assert.equal(full.status, 200);
+  assert.deepEqual(Buffer.from(await full.arrayBuffer()), original, 'streamed from the database');
+  const ranged = await fetch(`${h.baseUrl()}${issued.body.data.url}`, { headers: { range: 'bytes=4-7' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(Buffer.from(await ranged.arrayBuffer()).toString('latin1'), 'ftyp');
+
+  // A retry after the wipe: the pipeline gets the files back on disk first.
+  const video = await h.models.Video.findById(id);
+  assert.equal(await ensureLocalSources(video), null);
+  assert.deepEqual(fs.readFileSync(video.filePath), original);
+  assert.match(fs.readFileSync(video.subtitlePath, 'utf8'), /原子性/);
+  const args = buildPipelineArgs(video);
+  assert.equal(args[args.indexOf('--video-path') + 1], video.filePath);
+  assert.equal(args[args.indexOf('--transcript-file') + 1], video.subtitlePath);
+  assert.equal((await h.models.Video.findById(id).lean()).filePath, video.filePath, 'the new disk path is remembered');
+});
+
+test('a lesson that lost its file gets it back and keeps its transcript', async () => {
+  const { teacher, student, course } = await setup();
+  const original = h.fakeMp4('lesson4');
+  const created = await h.call('POST', `/api/courses/${course._id}/videos`, {
+    token: teacher.token,
+    form: h.videoForm('video', [{ name: '第4講.mp4', buffer: original }], { title: '第4講：JOIN', week: '4' }),
+  });
+  const id = created.body.data.id;
+  await h.call('POST', `/api/internal/videos/${id}/processing/start`, { headers: SECRET, body: {} });
+  await h.models.VideoSegment.create({ videoId: id, courseId: course._id, chunkId: 'c1', text: 'JOIN 合併兩張表', startSec: 0, endSec: 5, embedding: [] });
+  await h.call('POST', `/api/internal/videos/${id}/processing/complete`, { headers: SECRET, body: {} });
+
+  // A video from before files were kept in the database, after a deploy wiped the disk.
+  const legacy = await h.models.Video.findById(id).lean();
+  await require('../src/services/videoFileStore.service').removeVideoFile(legacy.fileId);
+  await h.models.Video.updateOne({ _id: id }, { $set: { fileId: null } });
+  await wipeDisk(id);
+  let row = (await h.call('GET', `/api/courses/${course._id}/videos`, { token: teacher.token })).body.data.find((v) => v.id === id);
+  assert.equal(row.fileMissing, true);
+  assert.equal(row.playback.type, 'none');
+
+  // Uploading the same file again puts it back on the lesson instead of refusing a duplicate.
+  const again = await h.call('POST', `/api/courses/${course._id}/videos`, {
+    token: teacher.token,
+    form: h.videoForm('video', [{ name: '第4講.mp4', buffer: original }], { title: '別的標題' }),
+  });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.equal(again.body.data.id, id);
+  assert.equal(again.body.data.restored, true);
+  assert.equal(again.body.data.title, '第4講：JOIN', 'the lesson keeps its title');
+  assert.equal(again.body.data.processing.status, 'completed', 'not processed again');
+  assert.equal(again.body.data.fileMissing, false);
+  assert.equal(await h.models.VideoSegment.countDocuments({ videoId: id }), 1, 'the transcript stays');
+  assert.equal(await h.models.Video.countDocuments({}), 1);
+  const duplicate = await h.call('POST', `/api/courses/${course._id}/videos`, { token: teacher.token, form: h.videoForm('video', [{ name: 'x.mp4', buffer: original }]) });
+  assert.equal(duplicate.body.error.code, 'DUPLICATE_VIDEO', 'a file that is still there is a real duplicate');
+
+  // 補上影片檔 from the list: also takes a re-exported copy with different bytes.
+  const restoreForm = (buffer) => h.videoForm('video', [{ name: '第4講-重新匯出.mp4', buffer }]);
+  const present = await h.call('PUT', `/api/videos/${id}/file`, { token: teacher.token, form: restoreForm(h.fakeMp4('re-export')) });
+  assert.equal(present.status, 409);
+  assert.equal(present.body.error.code, 'VIDEO_FILE_PRESENT');
+  const before = await h.models.Video.findById(id).lean();
+  await require('../src/services/videoFileStore.service').removeVideoFile(before.fileId);
+  await wipeDisk(id);
+  assert.equal((await h.call('PUT', `/api/videos/${id}/file`, { token: student.token, form: restoreForm(h.fakeMp4('s')) })).status, 403);
+  const other = await h.call('POST', `/api/courses/${course._id}/videos`, { token: teacher.token, form: h.videoForm('video', [{ name: 'o.mp4', buffer: h.fakeMp4('other') }]) });
+  const clash = await h.call('PUT', `/api/videos/${id}/file`, { token: teacher.token, form: restoreForm(h.fakeMp4('other')) });
+  assert.equal(clash.body.error.code, 'DUPLICATE_VIDEO');
+  assert.equal(clash.body.error.details.existingVideoId, other.body.data.id);
+  const restored = await h.call('PUT', `/api/videos/${id}/file`, { token: teacher.token, form: restoreForm(h.fakeMp4('re-export')) });
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.data.sameContent, false);
+  assert.equal(restored.body.data.fileName, '第4講-重新匯出.mp4');
+  assert.equal(restored.body.data.playback.type, 'local');
+  assert.equal(await h.models.VideoSegment.countDocuments({ videoId: id }), 1);
+  assert.equal(await storedFileCount(), 2, 'this lesson and the other one; the lost copy left nothing behind');
+  const issued = await h.call('POST', `/api/videos/${id}/media-token`, { token: student.token });
+  assert.equal(issued.status, 200);
+
+  const linked = await h.call('POST', `/api/courses/${course._id}/videos/link`, { token: teacher.token, body: { url: 'https://youtu.be/dQw4w9WgXcQ' } });
+  const notUpload = await h.call('PUT', `/api/videos/${linked.body.data.id}/file`, { token: teacher.token, form: restoreForm(h.fakeMp4('y')) });
+  assert.equal(notUpload.body.error.code, 'VIDEO_NOT_UPLOADED');
+});
+
+test('a failed lesson whose file is put back is processed again', async () => {
+  const { teacher, course } = await setup();
+  const created = await h.call('POST', `/api/courses/${course._id}/videos`, { token: teacher.token, form: h.videoForm('video', [{ name: 'f.mp4', buffer: h.fakeMp4('f') }]) });
+  const id = created.body.data.id;
+  await h.call('POST', `/api/internal/videos/${id}/processing/fail`, { headers: SECRET, body: { errorCode: 'VIDEO_SOURCE_MISSING' } });
+  const stored = await h.models.Video.findById(id).lean();
+  await require('../src/services/videoFileStore.service').removeVideoFile(stored.fileId);
+  await h.models.Video.updateOne({ _id: id }, { $set: { fileId: null } });
+  await wipeDisk(id);
+  const retry = await h.call('POST', `/api/videos/${id}/processing/retry`, { token: teacher.token });
+  assert.equal(retry.body.error.code, 'VIDEO_SOURCE_MISSING');
+  const restored = await h.call('PUT', `/api/videos/${id}/file`, { token: teacher.token, form: h.videoForm('video', [{ name: 'f.mp4', buffer: h.fakeMp4('f') }]) });
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.data.sameContent, true);
+  assert.equal(restored.body.data.processing.status, 'queued');
+});
+
+test('media stops at MEDIA_STORAGE_LIMIT_MB and leaves nothing behind', async () => {
+  const { teacher, course } = await setup();
+  const diskFiles = () => (fs.existsSync(`${h.UPLOAD_DIR}/videos`) ? fs.readdirSync(`${h.UPLOAD_DIR}/videos`).length : 0);
+  const filesBefore = diskFiles();
+  const limit = h.env.upload.mediaStorageLimitMb;
+  h.env.upload.mediaStorageLimitMb = 0;
+  try {
+    const full = await h.call('POST', `/api/courses/${course._id}/videos`, { token: teacher.token, form: h.videoForm('video', [{ name: 'big.mp4', buffer: h.fakeMp4('big') }]) });
+    assert.equal(full.status, 413);
+    assert.equal(full.body.error.code, 'MEDIA_STORAGE_FULL');
+    assert.match(full.body.error.message, /上限 0 MB/);
+  } finally {
+    h.env.upload.mediaStorageLimitMb = limit;
+  }
+  assert.equal(await h.models.Video.countDocuments({}), 0);
+  assert.equal(await storedFileCount(), 0);
+  assert.equal(diskFiles(), filesBefore);
 });

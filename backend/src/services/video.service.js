@@ -23,6 +23,7 @@ const { loadCourse, canAccessCourse, canManageCourse, assertCanManageCourse, isS
 const { clearCourseFaqs, clearFaqsForVideoCourses, findCourseIdsContainingVideo } = require('./faqCache.service');
 const videoProcessing = require('./videoProcessing.service');
 const youtubeUpload = require('./youtubeUpload.service');
+const videoFiles = require('./videoFileStore.service');
 const { decodeOriginalName } = require('../middleware/upload.middleware');
 
 const S = VIDEO_PROCESSING_STATUSES;
@@ -30,15 +31,26 @@ const MAX_TITLE_LENGTH = 200;
 
 /* ----------------------------------------------------------------- presentation */
 
-function hasLocalFile(video) {
+function hasDiskFile(video) {
   return Boolean(video.filePath && fs.existsSync(video.filePath));
+}
+
+/** Whether an uploaded video can be played: kept in the database or, for older videos, on disk. */
+function hasFile(video) {
+  return Boolean(video.fileId) || hasDiskFile(video);
+}
+
+/** hasFile, but a database file is looked up: for decisions that must not trust a stale id. */
+async function fileIsStored(video) {
+  if (video.fileId && (await videoFiles.isStored(video.fileId))) return true;
+  return hasDiskFile(video);
 }
 
 function playbackOf(video) {
   if (video.youtubeVideoId && !String(video.youtubeVideoId).startsWith('mock_')) {
     return { type: 'youtube', youtubeVideoId: video.youtubeVideoId };
   }
-  if (hasLocalFile(video)) return { type: 'local' };
+  if (hasFile(video)) return { type: 'local' };
   if (video.sourceType === VIDEO_SOURCE_TYPES.EXTERNAL_URL && video.sourceUrl) return { type: 'external', url: video.sourceUrl };
   return { type: 'none' };
 }
@@ -66,8 +78,10 @@ function presentVideo(video, { courseId, forStudent = false } = {}) {
     sourceUrl: video.sourceUrl || null,
     fileName: video.fileName || null,
     fileSize: video.fileSize ?? null,
-    hasLocalFile: hasLocalFile(video),
-    hasSubtitle: Boolean(video.subtitlePath),
+    hasFile: hasFile(video),
+    // An uploaded lesson whose file is gone: the teacher can put it back (PUT /videos/:id/file).
+    fileMissing: video.sourceType === VIDEO_SOURCE_TYPES.UPLOAD && !hasFile(video),
+    hasSubtitle: Boolean(video.subtitleFileId || video.subtitlePath),
     processing: {
       status: video.processing?.status || S.QUEUED,
       errorCode: video.processing?.errorCode || null,
@@ -203,24 +217,80 @@ async function assertSubtitleFile(subtitleFile) {
   if (!head.includes('-->')) throw badRequest('INVALID_SUBTITLE_FILE', '字幕檔內容不是有效的 SRT / VTT');
 }
 
+async function assertVideoFile(file, originalName) {
+  const extension = path.extname(originalName || file.filename || '').toLowerCase();
+  const inspection = await inspectVideoContainer(file.path, extension);
+  if (!inspection.ok) throw badRequest('INVALID_VIDEO_FILE', inspection.reason);
+}
+
+/** Copies an accepted upload, and its subtitle, into the database (they survive a wiped disk). */
+async function storeUpload(file, originalName, subtitleFile) {
+  const video = await videoFiles.storeVideoFile(file.path, originalName);
+  try {
+    const subtitle = subtitleFile ? await videoFiles.storeVideoFile(subtitleFile.path, decodeOriginalName(subtitleFile.originalname)) : null;
+    return { fileId: video.fileId, subtitleFileId: subtitle ? subtitle.fileId : null };
+  } catch (error) {
+    await videoFiles.removeVideoFile(video.fileId);
+    throw error;
+  }
+}
+
+async function removeStoredUpload(stored) {
+  if (stored) await Promise.all([videoFiles.removeVideoFile(stored.fileId), videoFiles.removeVideoFile(stored.subtitleFileId)]);
+}
+
+/**
+ * Puts a stored upload on an existing video whose file was lost (the host wiped its disk, or
+ * it never had one). Its transcript, outline, quizzes, notes and discussions stay. A video
+ * that had failed is processed again, now that its source is back.
+ */
+async function attachStoredUpload(video, { file, originalName, fileHash, subtitleFile, stored }) {
+  const old = { fileId: video.fileId, filePath: video.filePath, subtitleFileId: video.subtitleFileId, subtitlePath: video.subtitlePath };
+  video.fileId = stored.fileId;
+  video.filePath = file.path;
+  video.fileName = originalName;
+  video.fileHash = fileHash;
+  video.fileSize = file.size;
+  if (subtitleFile) {
+    video.subtitleFileId = stored.subtitleFileId;
+    video.subtitlePath = subtitleFile.path;
+  }
+  await video.save();
+  const leftovers = [videoFiles.removeVideoFile(old.fileId), old.filePath !== file.path ? removeFileQuietly(old.filePath) : null];
+  if (subtitleFile) leftovers.push(videoFiles.removeVideoFile(old.subtitleFileId), removeFileQuietly(old.subtitlePath));
+  await Promise.all(leftovers);
+  if (video.processing?.status === S.FAILED) return requeueForProcessing(video);
+  return video;
+}
+
 async function registerUploadedFile({ course, user, file, subtitleFile = null, title, week, lesson, schedule = true }) {
   const originalName = decodeOriginalName(file.originalname);
+  let stored = null;
   try {
-    const extension = path.extname(originalName || file.filename || '').toLowerCase();
-    const inspection = await inspectVideoContainer(file.path, extension);
-    if (!inspection.ok) throw badRequest('INVALID_VIDEO_FILE', inspection.reason);
+    await assertVideoFile(file, originalName);
     if (subtitleFile) await assertSubtitleFile(subtitleFile);
     const fileHash = await hashFile(file.path);
     const duplicate = await findDuplicate(course._id, { fileHash });
     if (duplicate) {
-      throw conflict('DUPLICATE_VIDEO', `此課程已有相同影片「${duplicate.title}」`, { existingVideoId: String(duplicate._id) });
+      // The same file again for a lesson that lost its file: put it back instead of refusing.
+      const existing = await Video.findById(duplicate._id);
+      if (await fileIsStored(existing)) {
+        throw conflict('DUPLICATE_VIDEO', `此課程已有相同影片「${duplicate.title}」`, { existingVideoId: String(duplicate._id) });
+      }
+      stored = await storeUpload(file, originalName, subtitleFile);
+      const restored = await attachStoredUpload(existing, { file, originalName, fileHash, subtitleFile, stored });
+      restored.$locals.restored = true;
+      return restored;
     }
+    stored = await storeUpload(file, originalName, subtitleFile);
     const video = await Video.create({
       courseId: course._id,
       title: normalizeTitle(title, titleFromFileName(originalName)),
       sourceType: VIDEO_SOURCE_TYPES.UPLOAD,
       fileName: originalName,
+      fileId: stored.fileId,
       filePath: file.path,
+      subtitleFileId: stored.subtitleFileId,
       subtitlePath: subtitleFile ? subtitleFile.path : null,
       fileHash,
       fileSize: file.size,
@@ -232,8 +302,50 @@ async function registerUploadedFile({ course, user, file, subtitleFile = null, t
     if (schedule) videoProcessing.scheduleVideoProcessing(video);
     return video;
   } catch (error) {
+    await removeStoredUpload(stored);
     await removeFileQuietly(file.path);
     if (subtitleFile) await removeFileQuietly(subtitleFile.path);
+    throw error;
+  }
+}
+
+/**
+ * 補上影片檔: a new file for an uploaded video whose file is gone, keeping everything built on
+ * it. Usually the same file as before; a re-exported copy is accepted too (sameContent false),
+ * and its transcript stays the one made from the original.
+ */
+async function restoreVideoFile(user, videoId, file, subtitleFile = null) {
+  const discardUpload = async () => {
+    if (file) await removeFileQuietly(file.path);
+    if (subtitleFile) await removeFileQuietly(subtitleFile.path);
+  };
+  if (!file) {
+    await discardUpload();
+    throw badRequest('VIDEO_FILE_REQUIRED', '請選擇要上傳的影片檔');
+  }
+  let stored = null;
+  try {
+    const video = await loadVideo(videoId);
+    await assertCanManageVideo(user, video);
+    if (video.sourceType !== VIDEO_SOURCE_TYPES.UPLOAD) throw badRequest('VIDEO_NOT_UPLOADED', '只有上傳的影片可以補上影片檔');
+    if (video.processing?.status === S.PROCESSING) throw conflict('VIDEO_PROCESSING_IN_PROGRESS', '影片正在處理中，請等處理結束後再試');
+    if (await fileIsStored(video)) throw conflict('VIDEO_FILE_PRESENT', '這支影片的檔案還在，不需要重新上傳');
+    const originalName = decodeOriginalName(file.originalname);
+    await assertVideoFile(file, originalName);
+    if (subtitleFile) await assertSubtitleFile(subtitleFile);
+    const fileHash = await hashFile(file.path);
+    const duplicate = await Video.findOne({ courseId: video.courseId, deletedAt: null, fileHash, _id: { $ne: video._id } }).select('_id title').lean();
+    if (duplicate) {
+      throw conflict('DUPLICATE_VIDEO', `此課程已有相同影片「${duplicate.title}」`, { existingVideoId: String(duplicate._id) });
+    }
+    // null: there was never a file to compare with (e.g. a seeded lesson).
+    const sameContent = video.fileHash ? video.fileHash === fileHash : null;
+    stored = await storeUpload(file, originalName, subtitleFile);
+    const updated = await attachStoredUpload(video, { file, originalName, fileHash, subtitleFile, stored });
+    return { ...presentVideo(updated), restored: true, sameContent };
+  } catch (error) {
+    await removeStoredUpload(stored);
+    await discardUpload();
     throw error;
   }
 }
@@ -261,7 +373,7 @@ async function createUploadedVideo(user, courseId, file, body = {}, subtitleFile
     week: optionalNonNegativeInt(body.week, 'week'),
     lesson: optionalNonNegativeInt(body.lesson, 'lesson'),
   });
-  return presentVideo(video);
+  return { ...presentVideo(video), restored: Boolean(video.$locals.restored) };
 }
 
 /**
@@ -270,17 +382,20 @@ async function createUploadedVideo(user, courseId, file, body = {}, subtitleFile
  * without one it transcribes with Whisper, or with Gemini on hosts without it (STT_ENGINE).
  */
 async function createLinkedVideo(user, courseId, body = {}, subtitleFile = null) {
+  const stored = {};
   try {
-    const video = await registerLinkedVideo(user, courseId, body, subtitleFile);
+    const video = await registerLinkedVideo(user, courseId, body, subtitleFile, stored);
     videoProcessing.scheduleVideoProcessing(video);
     return presentVideo(video);
   } catch (error) {
+    await videoFiles.removeVideoFile(stored.subtitleFileId);
     if (subtitleFile) await removeFileQuietly(subtitleFile.path);
     throw error;
   }
 }
 
-async function registerLinkedVideo(user, courseId, body, subtitleFile) {
+/** `stored` receives the subtitle's database id, for the caller to remove on failure. */
+async function registerLinkedVideo(user, courseId, body, subtitleFile, stored) {
   const course = await loadCourse(courseId);
   assertCanManageCourse(user, course);
   const url = String(body.url || body.sourceUrl || '').trim();
@@ -295,6 +410,9 @@ async function registerLinkedVideo(user, courseId, body, subtitleFile) {
   if (duplicate) {
     throw conflict('DUPLICATE_VIDEO', `此課程已有相同影片「${duplicate.title}」`, { existingVideoId: String(duplicate._id) });
   }
+  if (subtitleFile) {
+    stored.subtitleFileId = (await videoFiles.storeVideoFile(subtitleFile.path, decodeOriginalName(subtitleFile.originalname))).fileId;
+  }
   return Video.create({
     courseId: course._id,
     title: normalizeTitle(body.title, youtubeVideoId ? `YouTube 影片 ${youtubeVideoId}` : '外部影片'),
@@ -302,6 +420,7 @@ async function registerLinkedVideo(user, courseId, body, subtitleFile) {
     sourceUrl: canonical,
     videoUrl: canonical,
     youtubeVideoId: youtubeVideoId || undefined,
+    subtitleFileId: stored.subtitleFileId || null,
     subtitlePath: subtitleFile ? subtitleFile.path : null,
     week,
     lesson,
@@ -354,13 +473,16 @@ async function retryProcessing(user, videoId) {
   if (video.processing?.status !== S.FAILED) {
     throw conflict('VIDEO_PROCESSING_TRANSITION_INVALID', '只有處理失敗的影片可以重試', { from: video.processing?.status, to: S.QUEUED });
   }
-  // A retry replaces the transcript: drop the old (possibly partial) segments first, and the
-  // outline built from them.
+  return presentVideo(await requeueForProcessing(video));
+}
+
+/** failed -> queued. A retry replaces the transcript: the old (possibly partial) segments go
+ * first, and the outline built from them. */
+async function requeueForProcessing(video) {
   await VideoSegment.deleteMany({ videoId: String(video._id) });
   video.outline = null;
   await Video.updateOne({ _id: video._id }, { $set: { outline: null } });
-  const updated = await videoProcessing.requeueFailedVideo(video);
-  return presentVideo(updated);
+  return videoProcessing.requeueFailedVideo(video);
 }
 
 async function retryYoutubeUpload(user, videoId) {
@@ -446,7 +568,13 @@ async function purgeVideo(video, { privatize = true } = {}) {
     ),
     DiscussionThread.updateMany({ videoId: video._id }, { $set: { videoId: null, atSec: null } }),
   ]);
-  await Promise.all([removeFileQuietly(video.filePath), removeFileQuietly(video.audioPath), removeFileQuietly(video.subtitlePath)]);
+  await Promise.all([
+    removeFileQuietly(video.filePath),
+    removeFileQuietly(video.audioPath),
+    removeFileQuietly(video.subtitlePath),
+    videoFiles.removeVideoFile(video.fileId),
+    videoFiles.removeVideoFile(video.subtitleFileId),
+  ]);
   const youtubePrivatized = privatize ? await youtubeUpload.privatizeVideoOnDelete(video) : false;
   await Video.deleteOne({ _id: video._id });
   return { segmentsDeleted: segments.deletedCount || 0, youtubePrivatized };
@@ -471,12 +599,12 @@ async function deleteVideo(user, videoId) {
 async function issueMediaToken(user, videoId) {
   const video = await loadVideo(videoId);
   await assertCanViewVideo(user, video);
-  if (!hasLocalFile(video)) throw notFound('VIDEO_FILE_NOT_FOUND', '此影片沒有可播放的本機檔案');
+  if (!hasFile(video)) throw notFound('VIDEO_FILE_NOT_FOUND', '此影片沒有可播放的檔案');
   return mediaToken.issueMediaToken(user, {
     kind: 'video',
     resourceId: String(video._id),
     urlPath: `/api/videos/${video._id}/stream`,
-    mimeType: mimeTypeOf(video.filePath),
+    mimeType: mimeTypeOf(video.fileName || video.filePath),
   });
 }
 
@@ -485,8 +613,16 @@ async function streamVideo(req, res) {
   const viewer = await mediaToken.verifyMediaToken(req.query.token, { kind: 'video', resourceId: String(videoId) });
   const video = await loadVideo(String(videoId));
   await assertCanViewVideo(viewer, video);
-  if (!hasLocalFile(video)) throw notFound('VIDEO_FILE_NOT_FOUND', '此影片沒有可播放的本機檔案');
-  await sendFileWithRange(req, res, video.filePath);
+  // The disk copy when there is one (no database traffic), else the database copy.
+  if (hasDiskFile(video)) return sendFileWithRange(req, res, video.filePath);
+  if (video.fileId) {
+    try {
+      return await videoFiles.sendVideoFile(req, res, video.fileId);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  throw notFound('VIDEO_FILE_NOT_FOUND', '此影片沒有可播放的檔案');
 }
 
 module.exports = {
@@ -498,6 +634,7 @@ module.exports = {
   assertCanManageVideo,
   registerUploadedFile,
   createUploadedVideo,
+  restoreVideoFile,
   createLinkedVideo,
   getVideo,
   getTranscript,

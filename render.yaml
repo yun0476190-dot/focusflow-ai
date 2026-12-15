@@ -55,8 +55,9 @@ services:
         value: console
       - key: YOUTUBE_UPLOAD_MODE
         value: disabled
-      # The free instance has a small ephemeral disk: uploaded course videos vanish when it
-      # restarts. Shorts are stored in MongoDB (GridFS), so they survive.
+      # The free instance has a small ephemeral disk that is wiped on every deploy or restart.
+      # Course videos, subtitles and shorts are therefore kept in MongoDB (GridFS); media there
+      # stops at MEDIA_STORAGE_LIMIT_MB (default 300) so Atlas M0's 512 MB never fills up.
       - key: MAX_VIDEO_SIZE_MB
         value: "100"
       # Ping our own URL every 10 minutes so the free service never spins down (no ~1 min

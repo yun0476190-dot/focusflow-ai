@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const Video = require('../models/video.model');
 const { env } = require('../config/env');
@@ -194,9 +195,17 @@ async function claimForUpload(videoId) {
 async function autoUploadVideoToYouTube(videoId) {
   const claimed = await claimForUpload(videoId);
   if (!claimed) return null;
+  // The disk copy may be gone (the host wiped its disk): upload a temporary copy of the
+  // database file instead.
+  let tempPath = null;
   try {
+    let filePath = claimed.filePath;
+    if (!(filePath && fs.existsSync(filePath)) && claimed.fileId) {
+      tempPath = path.join(env.upload.dir, 'tmp', `youtube-${claimed._id}${path.extname(claimed.fileName || '') || '.mp4'}`);
+      filePath = await require('./videoFileStore.service').downloadVideoFile(claimed.fileId, tempPath);
+    }
     const { youtubeVideoId } = await uploadFile({
-      filePath: claimed.filePath,
+      filePath,
       title: claimed.title,
       description: 'FocusFlow 課程影片（不公開）',
     });
@@ -233,6 +242,8 @@ async function autoUploadVideoToYouTube(videoId) {
       },
       { new: true },
     );
+  } finally {
+    if (tempPath) await fs.promises.unlink(tempPath).catch(() => {});
   }
 }
 

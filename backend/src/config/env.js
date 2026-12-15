@@ -145,6 +145,9 @@ const env = {
     dir: path.resolve(str('UPLOAD_DIR', path.join(repoRoot, 'backend', 'uploads'))),
     maxVideoSizeMb: int('MAX_VIDEO_SIZE_MB', 500),
     maxBatchFiles: int('MAX_BATCH_FILES', 10),
+    // Course videos and shorts are kept in MongoDB (GridFS). Atlas M0 holds 512 MB in all, and a
+    // full database refuses every write, so media stops here and leaves room for the app's data.
+    mediaStorageLimitMb: int('MEDIA_STORAGE_LIMIT_MB', 300),
   },
 
   stt: {

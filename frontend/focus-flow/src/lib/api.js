@@ -266,6 +266,13 @@ export const api = {
     processing: (id) => get(`/api/videos/${id}/processing`),
     retry: (id) => post(`/api/videos/${id}/processing/retry`),
     retryYoutube: (id) => post(`/api/videos/${id}/youtube/retry`),
+    /** 補上影片檔: a new file for a lesson whose file is gone; everything built on it stays. */
+    restoreFile: (id, { file, subtitle }, onProgress) => {
+      const form = new FormData();
+      form.append('video', file);
+      if (subtitle) form.append('subtitle', subtitle);
+      return uploadWithProgress('PUT', `/api/videos/${id}/file`, form, onProgress);
+    },
     mediaToken: (id) => post(`/api/videos/${id}/media-token`),
     outline: (id) => get(`/api/videos/${id}/outline`),
     updateOutline: (id, body) => put(`/api/videos/${id}/outline`, body),

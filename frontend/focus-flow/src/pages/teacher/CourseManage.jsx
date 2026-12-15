@@ -35,7 +35,7 @@ function ProgressBar({ value }) {
 
 /* ------------------------------------------------------------------ videos */
 
-function EditVideoModal({ video, onClose, onSaved }) {
+function EditVideoModal({ video, onClose, onSaved, onRestoreFile }) {
   const [form, setForm] = useState({ title: video?.title || '', week: video?.week ?? '', lesson: video?.lesson ?? '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -86,6 +86,89 @@ function EditVideoModal({ video, onClose, onSaved }) {
           </Field>
         </div>
         <p className="muted small">修改標題會清除此課程的常見問題快取，讓之後的回答引用新標題。</p>
+        {video?.fileMissing ? (
+          <Alert tone="warning">
+            <div className="stack">
+              <span>這支影片缺少影片檔，學生只看得到逐字稿。</span>
+              <div>
+                <Button size="sm" icon="upload" onClick={() => onRestoreFile(video)}>
+                  補上影片檔
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        ) : null}
+        {error ? <p className="form-error">{error}</p> : null}
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * 補上影片檔: the hosting plan wipes its disk on each deploy, and lessons uploaded before files
+ * were kept in the database lost theirs. Uploading the file again keeps the lesson's transcript,
+ * chapters, quizzes, notes and discussions.
+ */
+function RestoreFileModal({ video, onClose, onRestored }) {
+  const config = usePublicConfig();
+  const maxMb = config?.maxVideoSizeMb;
+  const [form, setForm] = useState({ file: null, subtitle: null });
+  const [progress, setProgress] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    setForm({ file: null, subtitle: null });
+    setError(null);
+  }, [video]);
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!form.file) return setError('請選擇影片檔');
+    if (maxMb && form.file.size > maxMb * 1024 * 1024) return setError(`影片不可超過 ${maxMb} MB`);
+    setError(null);
+    setProgress(0);
+    try {
+      onRestored(await api.videos.restoreFile(video.id, form, setProgress));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setProgress(null);
+    }
+  };
+  return (
+    <Modal
+      open={Boolean(video)}
+      title="補上影片檔"
+      onClose={progress === null ? onClose : () => {}}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={progress !== null}>
+            取消
+          </Button>
+          <Button variant="primary" type="submit" form="restore-file-form" icon="upload" loading={progress !== null}>
+            上傳
+          </Button>
+        </>
+      }
+    >
+      <form id="restore-file-form" className="stack" onSubmit={submit}>
+        <p>
+          為「{video?.title}」重新上傳影片檔。逐字稿、章節、測驗、筆記與討論都會保留。
+          {video?.fileName ? (
+            <>
+              {' '}原本的檔案是 <strong>{video.fileName}</strong>
+              {video.fileSize ? `（${formatBytes(video.fileSize)}）` : ''}。
+            </>
+          ) : null}
+        </p>
+        <Field label="影片檔" required>
+          {(id) => (
+            <FileDrop id={id} accept="video/*,.mkv" icon="video" files={form.file} hint={`MP4 / MOV / MKV，單檔 ≤ ${maxMb || 500} MB`} onFiles={(file) => setForm((f) => ({ ...f, file }))} />
+          )}
+        </Field>
+        <Field label="字幕檔（選填）" hint="之後要重新處理這支影片時才會用到">
+          {(id) => <FileDrop id={id} compact accept=".srt,.vtt" icon="list" files={form.subtitle} hint=".srt / .vtt" onFiles={(subtitle) => setForm((f) => ({ ...f, subtitle }))} />}
+        </Field>
+        <p className="muted small">最好用原本的檔案。換成重新匯出的版本也可以，但逐字稿和章節不會重新產生。</p>
+        {progress !== null ? <ProgressBar value={progress} /> : null}
         {error ? <p className="form-error">{error}</p> : null}
       </form>
     </Modal>
@@ -96,6 +179,7 @@ function VideosTab({ courseId, videos, onChanged }) {
   const [editing, setEditing] = useState(null);
   const [transcriptOf, setTranscriptOf] = useState(null);
   const [outlineOf, setOutlineOf] = useState(null);
+  const [restoring, setRestoring] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -153,6 +237,7 @@ function VideosTab({ courseId, videos, onChanged }) {
                     {video.hasSubtitle ? ' · 附字幕' : ''}
                     {video.mounted ? ' · 掛載自其他課程' : ''}
                   </div>
+                  {video.fileMissing ? <div className="small text-warning">缺少影片檔：學生只看得到逐字稿</div> : null}
                 </td>
                 <td data-label="處理狀態">
                   <Badge status={video.processing.status} label={PROCESSING_LABELS[video.processing.status]} />
@@ -177,7 +262,12 @@ function VideosTab({ courseId, videos, onChanged }) {
                 </td>
                 <td className="actions-col">
                   <div className="row-actions">
-                    {video.processing.status === 'failed' && !video.mounted ? (
+                    {video.fileMissing && !video.mounted && !isBusy(video) ? (
+                      <Button size="sm" icon="upload" onClick={() => setRestoring(video)}>
+                        補上影片檔
+                      </Button>
+                    ) : null}
+                    {video.processing.status === 'failed' && !video.mounted && !video.fileMissing ? (
                       <Button size="sm" icon="refresh" loading={busyId === video.id} onClick={() => act(video, () => api.videos.retry(video.id), '已重新排入處理')}>
                         重試
                       </Button>
@@ -224,6 +314,25 @@ function VideosTab({ courseId, videos, onChanged }) {
           toast('已更新影片');
           onChanged();
         }}
+        onRestoreFile={(video) => {
+          setEditing(null);
+          setRestoring(video);
+        }}
+      />
+      <RestoreFileModal
+        video={restoring}
+        onClose={() => setRestoring(null)}
+        onRestored={(video) => {
+          setRestoring(null);
+          toast(
+            video.processing.status === 'queued'
+              ? '已補上影片檔，重新處理中'
+              : video.sameContent === false
+                ? '已補上影片檔（和原檔內容不同，逐字稿沿用原本的）'
+                : '已補上影片檔',
+          );
+          onChanged();
+        }}
       />
     </>
   );
@@ -243,8 +352,9 @@ function SingleUpload({ courseId, maxMb, onDone }) {
     setError(null);
     setProgress(0);
     try {
-      await api.courses.uploadVideo(courseId, form, setProgress);
-      toast(form.subtitle ? '已上傳，將依字幕建立逐字稿' : '已上傳，開始語音辨識');
+      const video = await api.courses.uploadVideo(courseId, form, setProgress);
+      if (video.restored) toast(`已找回「${video.title}」的影片檔，原本的逐字稿與測驗都保留`);
+      else toast(form.subtitle ? '已上傳，將依字幕建立逐字稿' : '已上傳，開始語音辨識');
       setForm({ file: null, subtitle: null, title: '', week: '', lesson: '' });
       event.target.reset();
       onDone();

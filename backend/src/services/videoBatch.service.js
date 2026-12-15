@@ -145,7 +145,8 @@ async function createBatch(user, courseId, files, body = {}) {
     const originalName = file.originalname || `video-${index + 1}`;
     try {
       const video = await registerUploadedFile({ course, user, file, title: titles[index], schedule: false });
-      createdVideoIds.push(video._id);
+      // A lesson that got its lost file back is not new: it keeps its own processing state.
+      if (!video.$locals.restored) createdVideoIds.push(video._id);
       items.push({ itemId, originalName, title: video.title, videoId: video._id, uploadStatus: U.UPLOADED });
     } catch (error) {
       const known = error instanceof AppError;
@@ -165,7 +166,7 @@ async function createBatch(user, courseId, files, body = {}) {
   // must not influence this batch's status.
   const statusItems = items.map((item) => (item.uploadStatus === U.DUPLICATE ? { ...item, videoId: null } : item));
   batch.items = items;
-  batch.status = createdVideoIds.length ? B.PROCESSING : deriveBatchStatus(statusItems, new Map());
+  batch.status = createdVideoIds.length ? B.PROCESSING : deriveBatchStatus(statusItems, await loadVideosForBatch({ items: statusItems }));
   await batch.save();
 
   if (createdVideoIds.length) {

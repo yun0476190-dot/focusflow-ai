@@ -28,6 +28,8 @@ function filesCollection() {
 
 /** Copies an uploaded file into the database. Returns its GridFS id and size in bytes. */
 async function storeShortFile(localPath, fileName) {
+  // Lazily required: videoFileStore counts this bucket too.
+  await require('./videoFileStore.service').assertMediaRoom((await fs.promises.stat(localPath)).size);
   const name = fileName || path.basename(localPath);
   const upload = bucket().openUploadStream(name, { metadata: { contentType: mimeTypeOf(name) } });
   try {

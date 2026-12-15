@@ -153,6 +153,7 @@ LINE 助教：尚未設定時，學生的「LINE 助教」頁面會出現「LINE
 ## 與系統手冊的差異與補強
 
 - **字幕匯入**：上傳影片時可附 .srt / .vtt，Pipeline 直接使用字幕建立逐字稿，省去語音辨識時間；沒有 GPU 的環境也能完整展示。
+- **影片檔存在資料庫**：上傳的課程影片與字幕檔存在 MongoDB（GridFS，`videoFiles` bucket），免費主機（Render）每次部署或重啟清空硬碟也不會消失；硬碟上的副本只給 Pipeline 讀，不見了會自動從資料庫取回。改版前上傳、檔案已被清掉的影片會在影片列表標示「缺少影片檔」：按「補上影片檔」或直接在上傳頁再傳一次同一個檔案，就會接回原本那支影片，逐字稿、章節、測驗、筆記與討論都保留。影片與短影片合計上限 `MEDIA_STORAGE_LIMIT_MB`（預設 300 MB，Atlas 免費方案共 512 MB）。
 - **語音辨識**（`STT_ENGINE`，預設 `auto`）：裝了 faster-whisper 就用 Whisper；沒有時改用 Gemini（[gemini_transcribe.py](STT_Whisper/src/gemini_transcribe.py)），不需要 yt-dlp、Whisper 或 ffmpeg。YouTube 連結直接交給 Gemini；上傳的影片檔經 Gemini Files API 上傳，處理完就刪除。長影片每 10 分鐘一段（`GEMINI_STT_CHUNK_SECONDS`），完成的段落存在 `work/<videoId>/gemini_progress.json`，額度用完後重試會從中斷處繼續。模型依序試 `GEMINI_STT_MODELS`（預設 `gemini-3.8-flash,gemini-3.5-flash-lite`）。Gemini 會看畫面上的投影片確認專有名詞的寫法，但時間只精準到秒左右。
 - **媒體 token**：本機影片與短影片不以靜態檔案公開，而是以短效 JWT 串流（支援 Range），每次播放都重新檢查修課權限。
 - **向量契約**：片段記錄嵌入的 provider / model / 維度，檢索只比對相同契約的片段；更換模型不會混用不同向量空間。
