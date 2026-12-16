@@ -5,6 +5,8 @@ const { sendSuccess } = require('../utils/apiResponse');
 const goals = require('../services/studyGoal.service');
 const quizzes = require('../services/weeklyQuiz.service');
 const friends = require('../services/friend.service');
+const watchTime = require('../services/watchTime.service');
+const history = require('../services/watchHistory.service');
 
 module.exports = {
   /* daily study goals */
@@ -29,5 +31,9 @@ module.exports = {
   sendRequest: asyncHandler(async (req, res) => sendSuccess(res, await friends.sendRequest(req.user, req.body || {}), 201)),
   acceptRequest: asyncHandler(async (req, res) => sendSuccess(res, await friends.acceptRequest(req.user, req.params.requestId))),
   dropRequest: asyncHandler(async (req, res) => sendSuccess(res, await friends.dropRequest(req.user, req.params.requestId))),
+  leaderboard: asyncHandler(async (req, res) => sendSuccess(res, await watchTime.leaderboard(req.user, req.query || {}))),
+
+  /* watch history */
+  watchHistory: asyncHandler(async (req, res) => sendSuccess(res, await history.watchHistory(req.user))),
   removeFriend: asyncHandler(async (req, res) => sendSuccess(res, await friends.removeFriend(req.user, req.params.friendshipId))),
 };

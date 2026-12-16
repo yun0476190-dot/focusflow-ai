@@ -2,8 +2,9 @@
  * Tracks what a student actually played, in media time, for the progress report:
  *   ranges     – [start, end] stretches played since the last report; a seek closes the
  *                current stretch and starts a new one, so dragging to the end adds nothing
- *   watchedSec – wall-clock playing time (usage statistics)
+ *   watchedSec – wall-clock playing time in a visible tab (study time; the server checks it)
  *   positionSec – where to resume
+ * A hidden tab stops only the study-time clock: what plays there still counts toward 看完.
  * A position step counts as playback when it is no larger than MAX_PLAYBACK_RATE times the
  * wall-clock time since the previous step (players offer up to 2x); larger steps are seeks.
  * The backend applies its own, slightly looser limit (utils/watchRanges.js).
@@ -13,9 +14,10 @@ const STEP_TOLERANCE_SEC = 1.5;
 const MIN_POSITION_CHANGE_SEC = 2;
 
 /** startPosition: where the player opens (a resume point), already known to the server. */
-export function createWatchTracker({ now = () => Date.now(), startPosition = 0 } = {}) {
+export function createWatchTracker({ now = () => Date.now(), startPosition = 0, hidden = false } = {}) {
   const s = {
     playing: false,
+    hidden,
     rangeStart: null,
     lastPos: startPosition,
     lastWall: 0,
@@ -26,7 +28,11 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
     duration: 0,
     ended: false,
     reportedPosition: startPosition,
+    // Whether the last report said study time was running (playing in a visible tab).
+    sentCounting: false,
   };
+
+  const counting = () => s.playing && !s.hidden;
 
   const isPlaybackStep = (pos, wall) => {
     const step = pos - s.lastPos;
@@ -58,7 +64,7 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
     /** The player started (or resumed) playing at `pos`. */
     play(pos, duration) {
       setDuration(duration);
-      if (!s.playingSince) s.playingSince = now();
+      if (!s.playingSince && !s.hidden) s.playingSince = now();
       if (s.rangeStart === null) s.rangeStart = pos;
       s.lastPos = pos;
       s.lastWall = now();
@@ -72,6 +78,17 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
       s.playing = false;
       if (Number.isFinite(pos)) s.position = pos;
     },
+    /** The tab was hidden: playback goes on counting toward 看完, but not as study time. */
+    hide() {
+      stopClock();
+      s.hidden = true;
+    },
+    /** The tab is visible again: study time resumes if the video is still playing. */
+    show() {
+      s.hidden = false;
+      if (s.playing && !s.playingSince) s.playingSince = now();
+    },
+    isPlaying: () => s.playing,
     /** Periodic position (timeupdate / polling). */
     time(pos, duration) {
       setDuration(duration);
@@ -111,9 +128,13 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
       const watchedSec = Math.floor(s.accumulated);
       // A seek while paused is still worth sending: it moves the resume point.
       const moved = s.reportedPosition === null || Math.abs(s.position - s.reportedPosition) >= MIN_POSITION_CHANGE_SEC;
-      if (!s.ranges.length && watchedSec <= 0 && !s.ended && !moved) return null;
+      const stoppedNow = !counting() && s.sentCounting;
+      if (!s.ranges.length && watchedSec <= 0 && !s.ended && !moved && !stoppedNow) return null;
+      s.sentCounting = counting();
       s.accumulated -= watchedSec;
       const report = {
+        // Paused, ended, left or in a hidden tab: the server ends this stretch of study time.
+        stopped: !counting(),
         watchedSec,
         positionSec: Math.round(s.position),
         durationSec: Math.round(s.duration) || undefined,

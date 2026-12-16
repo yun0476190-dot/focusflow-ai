@@ -32,4 +32,6 @@ module.exports = {
   StudyGoal: require('./studyGoal.model'),
   WeeklyQuiz: require('./weeklyQuiz.model'),
   Friendship: require('./friendship.model'),
+  WatchSession: require('./watchSession.model'),
+  WatchClock: require('./watchClock.model'),
 };

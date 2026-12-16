@@ -330,6 +330,8 @@ export const api = {
     start: (body) => request('POST', '/api/focus/start', { body }),
     finish: (abandon) => request('POST', '/api/focus/finish', { body: { abandon } }),
     setNag: (enabled) => request('PUT', '/api/focus/nag', { body: { enabled } }),
+    getMode: () => get('/api/focus/mode'),
+    setMode: (enabled) => request('PUT', '/api/focus/mode', { body: { enabled } }),
   },
   notifications: {
     list: (query) => get('/api/notifications', query),
@@ -352,11 +354,13 @@ export const api = {
   friends: {
     code: () => get('/api/friends/code'),
     list: () => get('/api/friends'),
+    leaderboard: (period) => get(`/api/friends/leaderboard?period=${encodeURIComponent(period)}`),
     request: (code) => post('/api/friends/requests', { code }),
     accept: (id) => post(`/api/friends/requests/${id}/accept`),
     dropRequest: (id) => del(`/api/friends/requests/${id}`),
     remove: (id) => del(`/api/friends/${id}`),
   },
+  watchHistory: () => get('/api/watch-history'),
   stats: {
     student: () => get('/api/stats/student'),
     teacher: (courseId) => get('/api/stats/teacher', { courseId }),

@@ -17,6 +17,7 @@ import { LectureOutline } from './LectureOutline.jsx';
 import { NotesPanel } from './NotesPanel.jsx';
 import { QuizPanel } from './QuizPanel.jsx';
 import { DiscussionBoard } from './DiscussionBoard.jsx';
+import { FocusBar, FocusToggle, LectureDoneModal, useFocusMode, useFocusTimer } from './FocusMode.jsx';
 
 function groupByWeek(videos) {
   const groups = new Map();
@@ -828,6 +829,10 @@ export function CourseStudy({ courseId, user }) {
   // Id of the video a citation is opening: that video starts at the citation, not the resume point.
   const citationTarget = useRef(null);
   const [resumedFrom, setResumedFrom] = useState(null);
+  const [focusMode, setFocusMode] = useFocusMode({ remote: user.role === 'student' });
+  const [playing, setPlaying] = useState(false);
+  // The lecture that just ended: its quiz is offered right away.
+  const [doneVideoId, setDoneVideoId] = useState(null);
   const toast = useToast();
   useDocumentTitle(course.data?.title);
 
@@ -857,6 +862,11 @@ export function CourseStudy({ courseId, user }) {
   const startVideoId = useRef(null);
   if (!startVideoId.current && ordered.length) startVideoId.current = pickStartVideo(ordered)?.id || null;
   const selected = list.find((v) => v.id === videoParam) || list.find((v) => v.id === startVideoId.current) || ordered[0] || null;
+  // Focus mode needs a video to focus on: without one the page keeps its menus and side panels.
+  const focusOn = focusMode && Boolean(selected);
+  const focusOnRef = useRef(focusOn);
+  focusOnRef.current = focusOn;
+  const focusSeconds = useFocusTimer(focusOn, playing);
   // A question handed over from 程式練習 / 常見問題: ready to send in the assistant.
   const askAi = (text) => {
     setAssistantPrefill({ text, nonce: Date.now() });
@@ -926,7 +936,7 @@ export function CourseStudy({ courseId, user }) {
   const report = useCallback(
     (videoId) => async (payload) => {
       if (!isStudent) return;
-      const result = await api.courses.videoProgress(courseId, videoId, payload);
+      const result = await api.courses.videoProgress(courseId, videoId, { ...payload, focusMode: focusOnRef.current });
       const changed = (v) => v.watched !== result.watched || v.watchedPercent !== result.watchedPercent || v.resumeSec !== result.resumeSec;
       videos.setData((items) =>
         items?.map((v) => (v.id === videoId && changed(v) ? { ...v, watched: result.watched, watchedPercent: result.watchedPercent, resumeSec: result.resumeSec } : v)),
@@ -957,6 +967,10 @@ export function CourseStudy({ courseId, user }) {
   const watchedPct = list.length ? Math.round((watchedCount / list.length) * 100) : 0;
   // A quiz on this lecture the student has not taken yet, offered under the player.
   const lectureQuiz = isStudent && selected ? (quizzes.data || []).find((q) => q.status === 'published' && !q.mine && q.videoId === selected.id) : null;
+  const doneVideo = doneVideoId ? list.find((v) => v.id === doneVideoId) : null;
+  const doneQuiz = doneVideo ? (quizzes.data || []).find((q) => q.status === 'published' && q.videoId === doneVideo.id) : null;
+  const doneIndex = doneVideo ? ordered.findIndex((v) => v.id === doneVideo.id) : -1;
+  const doneNext = doneIndex >= 0 && doneIndex < ordered.length - 1 ? ordered[doneIndex + 1] : null;
   const studyTabs = [
     ['transcript', '逐字稿'],
     ['outline', '章節重點'],
@@ -972,7 +986,7 @@ export function CourseStudy({ courseId, user }) {
   ];
   const focusTab = studyTabs.some(([value]) => value === tab) ? tab : 'transcript';
   return (
-    <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}`}>
+    <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}${focusOn ? ' study-focus' : ''}`}>
       <ErrorBox error={videos.error} onRetry={videos.reload} />
       <div className="study-grid">
         <section className="study-main">
@@ -983,6 +997,7 @@ export function CourseStudy({ courseId, user }) {
               </Link>
               <h1>{course.data.title}</h1>
             </div>
+            {selected ? <FocusToggle enabled={focusMode} onChange={setFocusMode} /> : null}
             {isStudent && list.length ? (
               <div className="study-progress" title="實際播放的部分涵蓋影片 80% 才算看完，拖曳進度條跳過的部分不算">
                 <span className="small">
@@ -998,6 +1013,7 @@ export function CourseStudy({ courseId, user }) {
             <>
               {/* startAt is read once, when the player mounts for this video (key): a video opened
                   by a citation starts there instead of at the resume point. */}
+              {focusOn ? <FocusBar seconds={focusSeconds} playing={playing} onExit={() => setFocusMode(false)} fullscreenTarget={playerBox} /> : null}
               <div className="player-anchor" ref={playerBox}>
                 <VideoPlayer
                   key={selected.id}
@@ -1006,6 +1022,14 @@ export function CourseStudy({ courseId, user }) {
                   startAt={citationTarget.current === selected.id ? null : linkedStart.current?.videoId === selected.id ? linkedStart.current.sec : selected.resumeSec ?? null}
                   onReport={onReport}
                   onTime={setCurrentTime}
+                  onPlayingChange={setPlaying}
+                  onEnded={() => {
+                    setPlaying(false);
+                    if (isStudent) {
+                      quizzes.reload({ silent: true });
+                      setDoneVideoId(selected.id);
+                    }
+                  }}
                 />
               </div>
               <LectureBar
@@ -1106,6 +1130,19 @@ export function CourseStudy({ courseId, user }) {
           />
         </CodeRunContext.Provider>
       </div>
+      {doneVideo ? (
+        <LectureDoneModal
+          video={doneVideo}
+          quiz={doneQuiz}
+          next={doneNext}
+          courseId={courseId}
+          onClose={() => setDoneVideoId(null)}
+          onNext={() => {
+            setDoneVideoId(null);
+            setQueryParam('video', doneNext.id);
+          }}
+        />
+      ) : null}
       {/* Narrow screens: the assistant is a bottom sheet opened from this button. */}
       <div className="assistant-scrim" onClick={() => setSheetOpen(false)} aria-hidden="true" />
       <button type="button" className="assistant-fab" onClick={() => setSheetOpen(true)} aria-controls="assistant" aria-expanded={sheetOpen}>

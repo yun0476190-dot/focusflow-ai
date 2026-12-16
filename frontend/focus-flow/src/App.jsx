@@ -1,3 +1,5 @@
+import { Leaderboard } from './pages/student/Leaderboard.jsx';
+import { WatchHistory } from './pages/student/WatchHistory.jsx';
 import { useEffect, useState } from 'react';
 import { api } from './lib/api.js';
 import { getSession, setSession, subscribeSession } from './lib/session.js';
@@ -54,6 +56,8 @@ const ROUTES = {
     ['/planner', () => <Planner />],
     ['/quizzes', () => <Quizzes />],
     ['/friends', () => <Friends />],
+    ['/leaderboard', () => <Leaderboard />],
+    ['/history', () => <WatchHistory />],
     ['/line', (p, user) => <LinePage user={user} />],
     ...COMMON,
   ],

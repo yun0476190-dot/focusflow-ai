@@ -201,6 +201,8 @@ router.get('/focus', studentOnly, focus.overview);
 router.post('/focus/start', studentOnly, focus.start);
 router.post('/focus/finish', studentOnly, focus.finish);
 router.put('/focus/nag', studentOnly, focus.setNag);
+router.get('/focus/mode', studentOnly, focus.getFocusMode);
+router.put('/focus/mode', studentOnly, focus.setFocusMode);
 
 /* study planner, weekly quizzes and friends (students only) */
 router.get('/study-goals', studentOnly, study.listGoals);
@@ -216,6 +218,8 @@ router.post('/weekly-quizzes/:quizId/attempts', studentOnly, study.submitQuiz);
 
 router.get('/friends/code', studentOnly, study.myCode);
 router.get('/friends', studentOnly, study.listFriends);
+router.get('/friends/leaderboard', studentOnly, study.leaderboard);
+router.get('/watch-history', studentOnly, study.watchHistory);
 router.post('/friends/requests', studentOnly, study.sendRequest);
 router.post('/friends/requests/:requestId/accept', studentOnly, study.acceptRequest);
 router.delete('/friends/requests/:requestId', studentOnly, study.dropRequest);

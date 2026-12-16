@@ -9,15 +9,19 @@ import { Avatar, Button, Modal, Field, useToast } from './ui.jsx';
 import { IssueReportLauncher } from './IssueReport.jsx';
 
 export const NAV = {
+  // The core features come first, in their original order; the rest follow, closest to
+  // studying a course first.
   student: [
     { to: '/', label: '學習總覽', icon: 'home' },
     { to: '/courses', label: '我的課程', icon: 'book' },
-    { to: '/focus', label: '專注打卡', icon: 'list' },
-    { to: '/planner', label: '學習計畫', icon: 'calendar' },
-    { to: '/quizzes', label: '測驗', icon: 'quiz' },
-    { to: '/friends', label: '學習好友', icon: 'users' },
     { to: '/line', label: 'LINE 助教', icon: 'line' },
     { to: '/shorts', label: '短影片牆', icon: 'film' },
+    { to: '/quizzes', label: '測驗', icon: 'quiz' },
+    { to: '/history', label: '觀看紀錄', icon: 'playlist' },
+    { to: '/planner', label: '學習計畫', icon: 'calendar' },
+    { to: '/focus', label: '專注打卡', icon: 'list' },
+    { to: '/friends', label: '學習好友', icon: 'users' },
+    { to: '/leaderboard', label: '排行榜', icon: 'chart' },
   ],
   teacher: [
     { to: '/', label: '教學儀表板', icon: 'chart' },
