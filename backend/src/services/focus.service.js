@@ -131,4 +131,16 @@ function startNagScheduler() {
   run();
 }
 
-module.exports = { recordLearning, streakOf, overview, start, finish, setNag, sendNags, startNagScheduler };
+/** The video page's focus mode: off unless the student turned it on last time. */
+async function getFocusMode(user) {
+  const setting = await FocusSetting.findOne({ userId: user._id }).lean();
+  return { enabled: Boolean(setting?.focusModeEnabled) };
+}
+
+async function setFocusMode(user, { enabled } = {}) {
+  if (typeof enabled !== 'boolean') throw badRequest('VALIDATION_ERROR', 'enabled 必須是布林值');
+  await FocusSetting.updateOne({ userId: user._id }, { focusModeEnabled: enabled }, { upsert: true });
+  return { enabled };
+}
+
+module.exports = { getFocusMode, setFocusMode, recordLearning, streakOf, overview, start, finish, setNag, sendNags, startNagScheduler };

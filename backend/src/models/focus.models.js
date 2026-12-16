@@ -28,7 +28,7 @@ const checkIn = new Schema(
 checkIn.index({ userId: 1, day: 1 }, { unique: true });
 
 // 提醒要學生自己打開（預設關閉）
-const setting = new Schema({ userId: { ...userId, unique: true }, nagEnabled: { type: Boolean, default: false } });
+const setting = new Schema({ userId: { ...userId, unique: true }, nagEnabled: { type: Boolean, default: false }, focusModeEnabled: { type: Boolean, default: false } });
 
 module.exports = {
   FocusSession: models.FocusSession || model('FocusSession', session),

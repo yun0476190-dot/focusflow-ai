@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAsync } from '../../lib/hooks.js';
-import { setQueryParam, useQueryParam } from '../../lib/router.jsx';
+import { navigate, setQueryParam, useQueryParam } from '../../lib/router.jsx';
 import { formatDateTime, formatSeconds } from '../../lib/format.js';
 import { Icon } from '../../components/Icons.jsx';
 import { Alert, Badge, Button, ErrorBox, LoadError, Spinner, useToast } from '../../components/ui.jsx';
 
 const LETTERS = 'ABCDEF';
+
+/** A word of encouragement for a graded attempt, by the share answered correctly. */
+export function cheerFor(score, total) {
+  const ratio = total ? score / total : 0;
+  if (ratio === 1) return '全對！這一講你完全掌握了 🎉';
+  if (ratio >= 0.8) return '很棒！只差一點點，看看解析就能全對。';
+  if (ratio >= 0.6) return '不錯的開始，把答錯的題目回到影片再看一次吧。';
+  return '別灰心，看完解析再挑戰一次，一定會進步！';
+}
+
+/** Where "返回課程" goes: only a course page link passed in ?back= is followed. */
+export function safeBackLink(search = typeof window !== 'undefined' ? window.location.search : '') {
+  const back = new URLSearchParams(search).get('back');
+  return back && /^\/courses\/[A-Za-z0-9]+(\?[A-Za-z0-9=&_-]*)?$/.test(back) ? back : null;
+}
 
 export function scoreText(score, total) {
   return `${score} / ${total}`;
@@ -22,8 +37,11 @@ export function QuizReview({ result, onJump }) {
         <strong>
           答對 {attempt.score} / {attempt.total} 題
         </strong>
-        <span>{percent} 分</span>
+        <span>
+          {percent} 分・正確率 {percent}%
+        </span>
       </div>
+      <p className="quiz-cheer">{cheerFor(attempt.score, attempt.total)}</p>
       <ol className="quiz-questions">
         {results.map((q, index) => (
           <li key={q.id} className={`quiz-question ${q.correct ? 'is-correct' : 'is-wrong'}`}>
@@ -69,6 +87,7 @@ export function QuizReview({ result, onJump }) {
 
 function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
   const quiz = useAsync(() => api.quizzes.get(quizId), [quizId]);
+  const [backToCourse] = useState(() => safeBackLink());
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
   const [answering, setAnswering] = useState(false);
@@ -135,6 +154,7 @@ function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
           ← 測驗列表
         </button>
         <h3>{data.title}</h3>
+        {data.videoTitle ? <p className="small">單元：《{data.videoTitle}》</p> : null}
         <p className="muted small">
           {questions.length} 題{data.videoTitle ? `・《${data.videoTitle}》` : ''}
           {data.attempts?.length ? `・已作答 ${data.attempts.length} 次，最高 ${Math.max(...data.attempts.map((a) => a.score))} / ${questions.length}` : ''}
@@ -149,6 +169,9 @@ function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
               <li key={q.id} className="quiz-question">
                 <fieldset>
                   <legend className="quiz-prompt">
+                    <span className="quiz-count muted small">
+                      第 {index + 1} / {questions.length} 題
+                    </span>
                     <span className="quiz-no">{index + 1}.</span> {q.prompt}
                   </legend>
                   <ul className="quiz-options">
@@ -188,9 +211,16 @@ function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
           {open ? (
             <div className="quiz-submit">
               <span className="muted small">{result.saved === false ? '預覽結果沒有保存。' : `作答時間 ${formatDateTime(result.attempt.createdAt)}`}</span>
-              <Button variant="primary" icon="refresh" onClick={() => setAnswering(true)}>
-                再做一次
-              </Button>
+              <div className="row">
+                {data.courseId ? (
+                  <Button icon="book" onClick={() => navigate(backToCourse || `/courses/${data.courseId}${data.videoId ? `?video=${data.videoId}` : ''}`)}>
+                    返回課程
+                  </Button>
+                ) : null}
+                <Button variant="primary" icon="refresh" onClick={() => setAnswering(true)}>
+                  重新挑戰
+                </Button>
+              </div>
             </div>
           ) : null}
         </>

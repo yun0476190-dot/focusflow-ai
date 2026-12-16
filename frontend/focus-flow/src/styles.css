@@ -4969,3 +4969,280 @@ input[type='file'].input {
 .request > .btn {
   margin-left: auto;
 }
+
+/* ------------------------------------------------------------------ focus mode (video page) */
+.focus-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+.focus-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.focus-toggle-track {
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  position: relative;
+  transition: background 0.2s ease;
+}
+.focus-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.focus-toggle input:checked + .focus-toggle-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.focus-toggle input:checked + .focus-toggle-track .focus-toggle-thumb {
+  transform: translateX(16px);
+  background: var(--accent-ink);
+}
+.focus-toggle input:focus-visible + .focus-toggle-track {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.focus-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.focus-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+.focus-dot {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: middle;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.focus-dot.on {
+  background: var(--good);
+  box-shadow: 0 0 0 4px rgba(10, 172, 35, 0.2);
+}
+/* Everything but the lecture goes away; turning the switch off brings it all back. */
+body.focus-mode .sidebar,
+body.focus-mode .sidebar-scrim,
+body.focus-mode .topbar,
+body.focus-mode .study .assistant,
+body.focus-mode .study .assistant-fab,
+body.focus-mode .study .assistant-scrim,
+body.focus-mode .study .tabs,
+body.focus-mode .study .tabs ~ *,
+body.focus-mode .study .lecture-quiz,
+body.focus-mode .study .back-link,
+body.focus-mode .study .study-progress,
+body.focus-mode .toasts,
+body.focus-mode .toast-stack {
+  display: none !important;
+}
+body.focus-mode .content {
+  max-width: 1100px;
+}
+body.focus-mode .study-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.player-anchor:fullscreen {
+  background: #000;
+  display: flex;
+  align-items: center;
+}
+.player-anchor:fullscreen .player {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+/* ------------------------------------------------------------------ leaderboard */
+.rank-me {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0;
+}
+.rank-me-badge {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--accent);
+  min-width: 56px;
+  text-align: center;
+}
+.rank-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.rank-row-me {
+  border-color: var(--accent);
+}
+.rank-no {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+  background: var(--surface-3);
+}
+.rank-no-1 {
+  background: #e3b341;
+  color: #1a1012;
+}
+.rank-no-2 {
+  background: #c0c6cc;
+  color: #1a1012;
+}
+.rank-no-3 {
+  background: #c98a52;
+  color: #1a1012;
+}
+.rank-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rank-body .meter-track {
+  display: block;
+}
+.rank-body .meter-fill {
+  display: block;
+}
+.rank-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ------------------------------------------------------------------ watch history */
+.history-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.history-thumb {
+  position: relative;
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.history-thumb:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.history-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.history-thumb-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.history-thumb-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.history-body {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.history-title {
+  overflow-wrap: anywhere;
+}
+.history-meta {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.quiz-cheer {
+  margin: 4px 0 12px;
+  font-weight: 600;
+}
+.quiz-count {
+  display: block;
+  margin-bottom: 4px;
+}
+@media (max-width: 640px) {
+  .history-row {
+    flex-wrap: wrap;
+  }
+  .history-thumb {
+    width: 112px;
+  }
+  .history-row > .btn {
+    width: 100%;
+  }
+  .rank-row {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .focus-bar .grow {
+    flex-basis: 100%;
+  }
+}

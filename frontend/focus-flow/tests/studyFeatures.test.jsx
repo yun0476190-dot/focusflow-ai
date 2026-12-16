@@ -206,7 +206,7 @@ describe('測驗 page', () => {
   });
 
   test('the side menu has it for students, and only once', () => {
-    expect(NAV.student.filter((item) => item.label.includes('測驗'))).toEqual([{ to: '/quizzes', label: '測驗', icon: 'quiz' }]);
+    expect(NAV.student.filter((item) => item.label.includes('測驗'))).toEqual([{ to: '/quizzes', label: '我的測驗', icon: 'quiz' }]);
   });
 });
 

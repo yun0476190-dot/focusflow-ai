@@ -26,6 +26,7 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
     duration: 0,
     ended: false,
     reportedPosition: startPosition,
+    sentPlaying: false,
   };
 
   const isPlaybackStep = (pos, wall) => {
@@ -111,9 +112,13 @@ export function createWatchTracker({ now = () => Date.now(), startPosition = 0 }
       const watchedSec = Math.floor(s.accumulated);
       // A seek while paused is still worth sending: it moves the resume point.
       const moved = s.reportedPosition === null || Math.abs(s.position - s.reportedPosition) >= MIN_POSITION_CHANGE_SEC;
-      if (!s.ranges.length && watchedSec <= 0 && !s.ended && !moved) return null;
+      const stoppedNow = !s.playing && s.sentPlaying;
+      if (!s.ranges.length && watchedSec <= 0 && !s.ended && !moved && !stoppedNow) return null;
+      s.sentPlaying = s.playing;
       s.accumulated -= watchedSec;
       const report = {
+        // The player is not playing: the server ends this stretch of study time.
+        stopped: !s.playing,
         watchedSec,
         positionSec: Math.round(s.position),
         durationSec: Math.round(s.duration) || undefined,

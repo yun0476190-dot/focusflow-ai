@@ -559,6 +559,55 @@ paths:
               type: object
             example:
               enabled: true
+  /focus/mode:
+    get:
+      tags:
+        - Focus
+      summary: 影片頁的專注模式偏好（預設關閉，記住上次的選擇）（限學生）
+      operationId: getFocusMode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+        - Focus
+      summary: 開關影片頁的專注模式（只改介面，不影響學習時間計算）（限學生）
+      operationId: putFocusMode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              enabled: true
   /line/webhook:
     get:
       tags:
@@ -1378,7 +1427,9 @@ paths:
     post:
       tags:
         - Learning
-      summary: 回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比
+      summary: >-
+        回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比；watchedSec 經伺服器驗證（不超過距上次計入的實際時間與影片實際前進的長度）後才計入有效學習時間（creditedSec），stopped=true
+        表示暫停／結束／離開，結束本段觀看
       operationId: postCoursesByCourseIdVideosByVideoIdProgress
       security:
         - bearerAuth: []
@@ -1419,6 +1470,8 @@ paths:
               ranges:
                 - - 300
                   - 315
+              stopped: false
+              focusMode: false
   /courses/{courseId}/video-batches:
     post:
       tags:
@@ -4111,6 +4164,48 @@ paths:
         - Friends
       summary: 我的好友代碼（FF-XXXXXX，第一次取得時產生）（限學生）
       operationId: getFriendsCode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /friends/leaderboard:
+    get:
+      tags:
+        - Friends
+      summary: 自己與好友的有效學習時間排行榜（period=day／week／all，只計實際播放影片的時間），含自己的名次（限學生）
+      operationId: getFriendsLeaderboard
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        default:
+          description: 錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /watch-history:
+    get:
+      tags:
+        - Learning
+      summary: 觀看紀錄：看過的每支影片一筆（最近觀看在前），含所屬課程、單元週次、上次觀看時間、續播位置、觀看百分比與是否看完（限學生）
+      operationId: getWatchHistory
       security:
         - bearerAuth: []
       responses:

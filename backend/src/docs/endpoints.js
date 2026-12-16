@@ -31,6 +31,8 @@ module.exports = [
   ['POST', '/api/focus/start', 'Focus', 'student', '開始專注（1–120 分鐘；已有進行中的計時則沿用）', { minutes: 25, label: '複習' }],
   ['POST', '/api/focus/finish', 'Focus', 'student', '完成（時間到才算，並自動打卡）或放棄', { abandon: false }],
   ['PUT', '/api/focus/nag', 'Focus', 'student', '開關學習提醒（預設關閉；開啟後 18、21、23 點還沒學習會收到網站通知）', { enabled: true }],
+  ['GET', '/api/focus/mode', 'Focus', 'student', '影片頁的專注模式偏好（預設關閉，記住上次的選擇）'],
+  ['PUT', '/api/focus/mode', 'Focus', 'student', '開關影片頁的專注模式（只改介面，不影響學習時間計算）', { enabled: true }],
 
   // LINE
   ['GET', '/api/line/webhook', 'LINE', 'public', 'Webhook 探測'],
@@ -66,7 +68,7 @@ module.exports = [
   ['POST', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '掛載其他課程的影片'],
   ['DELETE', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '取消掛載'],
   ['POST', '/api/courses/{courseId}/videos/{videoId}/open', 'Learning', 'user', '記錄開啟影片（video_open）'],
-  ['POST', '/api/courses/{courseId}/videos/{videoId}/progress', 'Learning', 'user', '回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比', { watchedSec: 15, positionSec: 315, durationSec: 1820, ranges: [[300, 315]] }],
+  ['POST', '/api/courses/{courseId}/videos/{videoId}/progress', 'Learning', 'user', '回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比；watchedSec 經伺服器驗證（不超過距上次計入的實際時間與影片實際前進的長度）後才計入有效學習時間（creditedSec），stopped=true 表示暫停／結束／離開，結束本段觀看', { watchedSec: 15, positionSec: 315, durationSec: 1820, ranges: [[300, 315]], stopped: false, focusMode: false }],
   ['POST', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '批次上傳（multipart: videos[≤10], titles JSON 陣列）', 'multipart'],
   ['GET', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '最近的批次'],
   ['GET', '/api/courses/{courseId}/enrollments', 'Enrollments', 'staff', '修課名單'],
@@ -174,6 +176,8 @@ module.exports = [
   ['GET', '/api/weekly-quizzes/{quizId}', 'Weekly quiz', 'student', '測驗題目（不含答案）；作答過後附上最近一次的解答與解釋'],
   ['POST', '/api/weekly-quizzes/{quizId}/attempts', 'Weekly quiz', 'student', '送出作答：每題都要回答，回傳分數與逐題解答', { answers: { '3fa91c2e': true } }],
   ['GET', '/api/friends/code', 'Friends', 'student', '我的好友代碼（FF-XXXXXX，第一次取得時產生）'],
+  ['GET', '/api/friends/leaderboard', 'Friends', 'student', '自己與好友的有效學習時間排行榜（period=day／week／all，只計實際播放影片的時間），含自己的名次'],
+  ['GET', '/api/watch-history', 'Learning', 'student', '觀看紀錄：看過的每支影片一筆（最近觀看在前），含所屬課程、單元週次、上次觀看時間、續播位置、觀看百分比與是否看完'],
   ['GET', '/api/friends', 'Friends', 'student', '好友與其學習進度（只含數字：本週觀看分鐘、今日目標完成數、連續打卡天數、最近一次自我複習分數，不含老師的測驗成績）、收到與送出的邀請、我自己的進度'],
   ['POST', '/api/friends/requests', 'Friends', 'student', '以好友代碼送出邀請（對方也邀請過你時直接成為好友；每 10 分鐘最多嘗試 10 次）', { code: 'FF-7K3M9Q' }],
   ['POST', '/api/friends/requests/{requestId}/accept', 'Friends', 'student', '接受收到的好友邀請'],
