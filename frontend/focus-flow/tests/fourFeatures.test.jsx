@@ -51,12 +51,48 @@ describe('watch tracker: study time only while playing', () => {
     c.advance(60);
     expect(tracker.take()).toBeNull();
   });
+  test('a hidden tab stops study time but what it plays still counts toward 看完', () => {
+    const c = clock();
+    const tracker = createWatchTracker({ now: c.now });
+    tracker.play(0, 600);
+    c.advance(5);
+    tracker.time(5, 600);
+    tracker.hide();
+    for (let s = 6; s <= 20; s += 1) {
+      c.advance(1);
+      tracker.time(s, 600);
+    }
+    const hidden = tracker.take();
+    expect(hidden).toMatchObject({ watchedSec: 5, stopped: true });
+    expect(hidden.ranges).toEqual([[0, 20]]);
+    tracker.show();
+    for (let s = 21; s <= 30; s += 1) {
+      c.advance(1);
+      tracker.time(s, 600);
+    }
+    expect(tracker.take()).toMatchObject({ watchedSec: 10, stopped: false, ranges: [[20, 30]] });
+  });
+  test('a tracker created in a hidden tab only starts study time once the tab is shown', () => {
+    const c = clock();
+    const tracker = createWatchTracker({ now: c.now, hidden: true });
+    tracker.play(0, 600);
+    c.advance(10);
+    tracker.time(10, 600);
+    expect(tracker.take()).toMatchObject({ watchedSec: 0, stopped: true, ranges: [[0, 10]] });
+    tracker.show();
+    c.advance(10);
+    tracker.time(20, 600);
+    expect(tracker.take()).toMatchObject({ watchedSec: 10, stopped: false });
+  });
 });
 
 describe('side menu', () => {
-  test('students get 觀看紀錄, 我的測驗 and 排行榜', () => {
+  test('students get 觀看紀錄, 測驗 and 排行榜', () => {
     const labels = NAV.student.map((i) => i.label);
-    expect(labels).toEqual(expect.arrayContaining(['觀看紀錄', '我的測驗', '排行榜', '學習好友']));
+    expect(labels).toEqual(expect.arrayContaining(['觀看紀錄', '測驗', '排行榜', '學習好友']));
+  });
+  test('the core features stay on top, in their original order', () => {
+    expect(NAV.student.slice(0, 4).map((i) => i.label)).toEqual(['學習總覽', '我的課程', 'LINE 助教', '短影片牆']);
   });
 });
 
@@ -99,6 +135,12 @@ describe('watch history', () => {
     fireEvent.click(screen.getByRole('button', { name: '繼續觀看' }));
     expect(window.location.pathname + window.location.search).toBe('/courses/c1?video=v1&t=95');
   });
+  test('a video whose length is not known yet shows no made-up percentage', async () => {
+    mockApi({ 'GET /api/watch-history': { items: [{ ...item, watchedPercent: null, resumeSec: null }] } });
+    renderPage(<WatchHistory />);
+    expect(await screen.findByText('看過')).toBeTruthy();
+    expect(screen.queryByText(/null/)).toBeNull();
+  });
 });
 
 describe('focus mode', () => {
@@ -131,6 +173,26 @@ describe('focus mode', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.body.classList.contains('focus-mode')).toBe(false);
   });
+  test('Esc closes an open dialog without leaving focus mode', async () => {
+    mockApi({ 'GET /api/focus/mode': { enabled: true } });
+    renderPage(<Harness />);
+    await waitFor(() => expect(document.body.classList.contains('focus-mode')).toBe(true));
+    document.body.classList.add('modal-open');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.body.classList.contains('focus-mode')).toBe(true);
+    document.body.classList.remove('modal-open');
+  });
+  test('the menus are hidden only while the bar with its way out is shown', async () => {
+    // A course with no playable video: focus mode is remembered as on, but no bar is shown.
+    function NoVideo() {
+      const [on] = useFocusMode({ remote: true });
+      return <span>{on ? 'remembered on' : 'off'}</span>;
+    }
+    mockApi({ 'GET /api/focus/mode': { enabled: true } });
+    renderPage(<NoVideo />);
+    expect(await screen.findByText('remembered on')).toBeTruthy();
+    expect(document.body.classList.contains('focus-mode')).toBe(false);
+  });
 });
 
 describe('instant quiz', () => {
@@ -143,6 +205,17 @@ describe('instant quiz', () => {
     expect(window.location.search).toBe(`?quiz=q1&back=${encodeURIComponent('/courses/c1?video=v1')}`);
     expect(safeBackLink(window.location.search)).toBe('/courses/c1?video=v1');
     expect(safeBackLink('?back=https://evil.example')).toBeNull();
+  });
+  test('only a lecture the server counts as watched is congratulated', () => {
+    const props = { quiz: null, next: null, courseId: 'c1', onNext: () => {}, onClose: () => {} };
+    renderPage(<LectureDoneModal {...props} video={{ id: 'v1', title: '第一講', watched: false, watchedPercent: 12 }} />);
+    expect(screen.getByRole('dialog', { name: '播放結束' })).toBeTruthy();
+    expect(screen.getByText(/目前實際播放了 12%/)).toBeTruthy();
+    expect(screen.queryByText(/做得好|保持這個節奏|馬上檢查/)).toBeNull();
+    cleanup();
+    renderPage(<LectureDoneModal {...props} video={{ id: 'v1', title: '第一講', watched: true, watchedPercent: 100 }} />);
+    expect(screen.getByRole('dialog', { name: '單元完成' })).toBeTruthy();
+    expect(screen.queryByText(/才算看完/)).toBeNull();
   });
   test('encouragement by score', () => {
     expect(cheerFor(4, 4)).toMatch(/全對/);

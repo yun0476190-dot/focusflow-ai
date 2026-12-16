@@ -68,7 +68,7 @@ module.exports = [
   ['POST', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '掛載其他課程的影片'],
   ['DELETE', '/api/courses/{courseId}/videos/{videoId}/attach', 'Videos', 'staff', '取消掛載'],
   ['POST', '/api/courses/{courseId}/videos/{videoId}/open', 'Learning', 'user', '記錄開啟影片（video_open）'],
-  ['POST', '/api/courses/{courseId}/videos/{videoId}/progress', 'Learning', 'user', '回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比；watchedSec 經伺服器驗證（不超過距上次計入的實際時間與影片實際前進的長度）後才計入有效學習時間（creditedSec），stopped=true 表示暫停／結束／離開，結束本段觀看', { watchedSec: 15, positionSec: 315, durationSec: 1820, ranges: [[300, 315]], stopped: false, focusMode: false }],
+  ['POST', '/api/courses/{courseId}/videos/{videoId}/progress', 'Learning', 'user', '回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比；watchedSec 經伺服器驗證（不超過距上次計入的實際時間與影片實際前進的長度）後才計入有效學習時間（creditedSec），stopped=true 表示暫停／結束／離開或切到其他分頁，結束本段學習時間（背景分頁播放的部分仍算進看完）', { watchedSec: 15, positionSec: 315, durationSec: 1820, ranges: [[300, 315]], stopped: false, focusMode: false }],
   ['POST', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '批次上傳（multipart: videos[≤10], titles JSON 陣列）', 'multipart'],
   ['GET', '/api/courses/{courseId}/video-batches', 'Videos', 'staff', '最近的批次'],
   ['GET', '/api/courses/{courseId}/enrollments', 'Enrollments', 'staff', '修課名單'],

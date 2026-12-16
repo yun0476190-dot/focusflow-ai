@@ -37,9 +37,7 @@ export function QuizReview({ result, onJump }) {
         <strong>
           答對 {attempt.score} / {attempt.total} 題
         </strong>
-        <span>
-          {percent} 分・正確率 {percent}%
-        </span>
+        <span>{percent} 分</span>
       </div>
       <p className="quiz-cheer">{cheerFor(attempt.score, attempt.total)}</p>
       <ol className="quiz-questions">
@@ -154,7 +152,6 @@ function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
           ← 測驗列表
         </button>
         <h3>{data.title}</h3>
-        {data.videoTitle ? <p className="small">單元：《{data.videoTitle}》</p> : null}
         <p className="muted small">
           {questions.length} 題{data.videoTitle ? `・《${data.videoTitle}》` : ''}
           {data.attempts?.length ? `・已作答 ${data.attempts.length} 次，最高 ${Math.max(...data.attempts.map((a) => a.score))} / ${questions.length}` : ''}
@@ -169,9 +166,6 @@ function QuizTake({ quizId, onBack, onSaved, onJump, isStudent }) {
               <li key={q.id} className="quiz-question">
                 <fieldset>
                   <legend className="quiz-prompt">
-                    <span className="quiz-count muted small">
-                      第 {index + 1} / {questions.length} 題
-                    </span>
                     <span className="quiz-no">{index + 1}.</span> {q.prompt}
                   </legend>
                   <ul className="quiz-options">

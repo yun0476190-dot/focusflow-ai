@@ -1429,7 +1429,7 @@ paths:
         - Learning
       summary: >-
         回報實際播放的區間與目前位置；播放區間涵蓋 80% 才算看完（拖曳進度條不算），回傳續播位置與觀看百分比；watchedSec 經伺服器驗證（不超過距上次計入的實際時間與影片實際前進的長度）後才計入有效學習時間（creditedSec），stopped=true
-        表示暫停／結束／離開，結束本段觀看
+        表示暫停／結束／離開或切到其他分頁，結束本段學習時間（背景分頁播放的部分仍算進看完）
       operationId: postCoursesByCourseIdVideosByVideoIdProgress
       security:
         - bearerAuth: []

@@ -48,12 +48,6 @@ export function useFocusMode({ remote }) {
     [remote],
   );
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    document.body.classList.add('focus-mode');
-    return () => document.body.classList.remove('focus-mode');
-  }, [enabled]);
-
   return [enabled, set];
 }
 
@@ -85,20 +79,29 @@ export function FocusToggle({ enabled, onChange }) {
   );
 }
 
-/** Shown above the player while focus mode is on. */
+/**
+ * Shown above the player while focus mode is on. The menus are hidden only while this bar
+ * (and its way out) is on screen, so a page without a video never loses them.
+ */
 export function FocusBar({ seconds, playing, onExit, fullscreenTarget }) {
   const [isFull, setIsFull] = useState(false);
+  useEffect(() => {
+    document.body.classList.add('focus-mode');
+    return () => document.body.classList.remove('focus-mode');
+  }, []);
   useEffect(() => {
     const onChange = () => setIsFull(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
-  // Esc leaves focus mode (the browser already uses it to leave full screen first).
+  // Esc leaves focus mode. The browser uses it to leave full screen first, and an open dialog
+  // (such as 單元完成) closes on it without leaving focus mode.
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape' && !document.fullscreenElement) exitRef.current();
+      if (event.key !== 'Escape' || document.fullscreenElement || document.body.classList.contains('modal-open')) return;
+      exitRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -131,17 +134,20 @@ const CHEERS = ['這一講看完了，做得好！', '又完成一個單元，�
 
 /**
  * After a lecture ends: offer its quiz right away (the teacher's questions, written from this
- * lecture's transcript), or the next lecture when there is no quiz.
+ * lecture's transcript), or the next lecture when there is no quiz. Reaching the end is not
+ * the same as having watched it: only the server's 看完 (80 % actually played, skipping by
+ * dragging does not count) earns the congratulations.
  */
 export function LectureDoneModal({ video, quiz, next, courseId, onNext, onClose }) {
   const [cheer] = useState(() => CHEERS[Math.floor(Math.random() * CHEERS.length)]);
   if (!video) return null;
+  const finished = Boolean(video.watched);
   const back = `/courses/${courseId}?video=${video.id}`;
   const quizLink = quiz ? `/quizzes?quiz=${quiz.id}&back=${encodeURIComponent(back)}` : null;
   return (
     <Modal
       open
-      title="單元完成"
+      title={finished ? '單元完成' : '播放結束'}
       onClose={onClose}
       footer={
         <>
@@ -160,9 +166,15 @@ export function LectureDoneModal({ video, quiz, next, courseId, onNext, onClose 
       }
     >
       <p>
-        <strong>{cheer}</strong>
+        <strong>{finished ? cheer : '這一講播到最後了。'}</strong>
       </p>
       <p className="muted">《{video.title}》</p>
+      {!finished ? (
+        <p className="muted">
+          {Number.isFinite(video.watchedPercent) ? `目前實際播放了 ${video.watchedPercent}%，` : ''}
+          播放涵蓋 80% 才算看完（拖曳進度條跳過的部分不算），可以把沒看到的部分補起來。
+        </p>
+      ) : null}
       {quiz ? (
         <p>
           這一講有 <strong>{quiz.questionCount}</strong> 題小測驗「{quiz.title}」，答完立刻看到答案與解析。

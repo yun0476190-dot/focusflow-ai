@@ -830,10 +830,7 @@ export function CourseStudy({ courseId, user }) {
   const citationTarget = useRef(null);
   const [resumedFrom, setResumedFrom] = useState(null);
   const [focusMode, setFocusMode] = useFocusMode({ remote: user.role === 'student' });
-  const focusModeRef = useRef(focusMode);
-  focusModeRef.current = focusMode;
   const [playing, setPlaying] = useState(false);
-  const focusSeconds = useFocusTimer(focusMode, playing);
   // The lecture that just ended: its quiz is offered right away.
   const [doneVideoId, setDoneVideoId] = useState(null);
   const toast = useToast();
@@ -865,6 +862,11 @@ export function CourseStudy({ courseId, user }) {
   const startVideoId = useRef(null);
   if (!startVideoId.current && ordered.length) startVideoId.current = pickStartVideo(ordered)?.id || null;
   const selected = list.find((v) => v.id === videoParam) || list.find((v) => v.id === startVideoId.current) || ordered[0] || null;
+  // Focus mode needs a video to focus on: without one the page keeps its menus and side panels.
+  const focusOn = focusMode && Boolean(selected);
+  const focusOnRef = useRef(focusOn);
+  focusOnRef.current = focusOn;
+  const focusSeconds = useFocusTimer(focusOn, playing);
   // A question handed over from 程式練習 / 常見問題: ready to send in the assistant.
   const askAi = (text) => {
     setAssistantPrefill({ text, nonce: Date.now() });
@@ -934,7 +936,7 @@ export function CourseStudy({ courseId, user }) {
   const report = useCallback(
     (videoId) => async (payload) => {
       if (!isStudent) return;
-      const result = await api.courses.videoProgress(courseId, videoId, { ...payload, focusMode: focusModeRef.current });
+      const result = await api.courses.videoProgress(courseId, videoId, { ...payload, focusMode: focusOnRef.current });
       const changed = (v) => v.watched !== result.watched || v.watchedPercent !== result.watchedPercent || v.resumeSec !== result.resumeSec;
       videos.setData((items) =>
         items?.map((v) => (v.id === videoId && changed(v) ? { ...v, watched: result.watched, watchedPercent: result.watchedPercent, resumeSec: result.resumeSec } : v)),
@@ -984,7 +986,7 @@ export function CourseStudy({ courseId, user }) {
   ];
   const focusTab = studyTabs.some(([value]) => value === tab) ? tab : 'transcript';
   return (
-    <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}${focusMode ? ' study-focus' : ''}`}>
+    <div className={`study${sheetOpen ? ' assistant-sheet-open' : ''}${focusOn ? ' study-focus' : ''}`}>
       <ErrorBox error={videos.error} onRetry={videos.reload} />
       <div className="study-grid">
         <section className="study-main">
@@ -1011,7 +1013,7 @@ export function CourseStudy({ courseId, user }) {
             <>
               {/* startAt is read once, when the player mounts for this video (key): a video opened
                   by a citation starts there instead of at the resume point. */}
-              {focusMode ? <FocusBar seconds={focusSeconds} playing={playing} onExit={() => setFocusMode(false)} fullscreenTarget={playerBox} /> : null}
+              {focusOn ? <FocusBar seconds={focusSeconds} playing={playing} onExit={() => setFocusMode(false)} fullscreenTarget={playerBox} /> : null}
               <div className="player-anchor" ref={playerBox}>
                 <VideoPlayer
                   key={selected.id}

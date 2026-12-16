@@ -39,7 +39,7 @@ export function WatchHistory() {
             >
               {item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" loading="lazy" /> : <Icon name="video" size={28} />}
               <span className="history-thumb-bar" aria-hidden="true">
-                <span style={{ width: `${item.watchedPercent}%` }} />
+                <span style={{ width: `${item.watchedPercent || 0}%` }} />
               </span>
             </button>
             <div className="grow history-body">
@@ -53,7 +53,14 @@ export function WatchHistory() {
                 {item.resumeSec ? `・看到 ${formatSeconds(item.resumeSec)}` : ''}
               </div>
               <div className="history-meta">
-                {item.completed ? <Badge tone="good" label="已完成" /> : <Badge tone="info" label={`已看 ${item.watchedPercent}%`} />}
+                {/* The percentage is unknown until the player has told the video's length. */}
+                {item.completed ? (
+                  <Badge tone="good" label="已完成" />
+                ) : Number.isFinite(item.watchedPercent) ? (
+                  <Badge tone="info" label={`已看 ${item.watchedPercent}%`} />
+                ) : (
+                  <Badge tone="info" label="看過" />
+                )}
                 {!item.available ? <Badge tone="neutral" label="目前無法觀看" /> : null}
               </div>
             </div>

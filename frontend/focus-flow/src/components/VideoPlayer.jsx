@@ -33,15 +33,17 @@ function loadYouTubeApi() {
  * the video watched once 80 % of it was played. A report lost to a network or server error
  * is carried by the next one.
  */
-function useWatchReporter(onReport, startPosition, playerApi, onPlayingChange) {
+function useWatchReporter(onReport, startPosition, onPlayingChange) {
+  // Study time only runs while the video plays in a visible tab (what plays in a hidden tab
+  // still counts toward 看完).
+  const hidden = useRef(typeof document !== 'undefined' && document.visibilityState === 'hidden');
   const tracker = useRef(null);
-  if (!tracker.current) tracker.current = createWatchTracker({ startPosition: startPosition || 0 });
+  if (!tracker.current) tracker.current = createWatchTracker({ startPosition: startPosition || 0, hidden: hidden.current });
   const reportRef = useRef(onReport);
   reportRef.current = onReport;
+  // Tells the page whether study time is running (the focus-mode timer follows it).
   const playingRef = useRef(onPlayingChange);
   playingRef.current = onPlayingChange;
-  // Study time only runs while the video plays in a visible tab.
-  const hidden = useRef(typeof document !== 'undefined' && document.visibilityState === 'hidden');
 
   const flush = useCallback(() => {
     const t = tracker.current;
@@ -59,18 +61,14 @@ function useWatchReporter(onReport, startPosition, playerApi, onPlayingChange) {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         hidden.current = true;
-        const state = playerApi.current?.state?.();
-        tracker.current.pause(state?.time);
+        tracker.current.hide();
         playingRef.current?.(false);
         flush();
       } else {
         hidden.current = false;
-        // Back on the tab with the video still playing: count again from here.
-        const state = playerApi.current?.state?.();
-        if (state?.playing) {
-          tracker.current.play(state.time, state.duration);
-          playingRef.current?.(true);
-        }
+        // Back on the tab with the video still playing: study time runs again from here.
+        tracker.current.show();
+        if (tracker.current.isPlaying()) playingRef.current?.(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -86,16 +84,16 @@ function useWatchReporter(onReport, startPosition, playerApi, onPlayingChange) {
       window.removeEventListener('pagehide', onLeave);
       // Leaving the video (another lecture, another page): stop and save.
       tracker.current.pause();
+      playingRef.current?.(false);
       flush();
     };
-  }, [flush, playerApi]);
+  }, [flush]);
 
   return useMemo(
     () => ({
       playing: (position, duration) => {
-        if (hidden.current) return;
         tracker.current.play(position, duration);
-        playingRef.current?.(true);
+        if (!hidden.current) playingRef.current?.(true);
       },
       paused: (position) => {
         tracker.current.pause(position);
@@ -173,11 +171,6 @@ function YouTubePlayer({ youtubeVideoId, startAt, reporter, apiRef, onTime }) {
   }, [youtubeVideoId]);
 
   apiRef.current = {
-    state() {
-      const p = player.current;
-      if (!ready.current || !p?.getPlayerState) return null;
-      return { playing: p.getPlayerState() === window.YT?.PlayerState?.PLAYING, time: p.getCurrentTime?.() || 0, duration: p.getDuration?.() || 0 };
-    },
     seekTo(sec) {
       const p = player.current;
       if (!ready.current || !p?.seekTo) return false;
@@ -226,11 +219,6 @@ function FilePlayer({ videoId, externalUrl, startAt, reporter, apiRef, onTime })
   }, [externalUrl, loadToken]);
 
   apiRef.current = {
-    state() {
-      const v = element.current;
-      return v ? { playing: !v.paused && !v.ended, time: v.currentTime, duration: v.duration } : null;
-    },
-    element: () => element.current,
     seekTo(sec) {
       const v = element.current;
       if (!v) return false;
@@ -301,7 +289,7 @@ export function VideoPlayer({ video, startAt = null, onReport, onTime, onPlaying
   const apiRef = useRef(null);
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
-  const base = useWatchReporter(onReport, initialStart, apiRef, onPlayingChange);
+  const base = useWatchReporter(onReport, initialStart, onPlayingChange);
   const reporter = useMemo(() => ({ ...base, ended: (d) => { base.ended(d); endedRef.current?.(); } }), [base]);
   useImperativeHandle(ref, () => ({ seekTo: (sec) => apiRef.current?.seekTo(sec) ?? false }), []);
   const playback = video?.playback || { type: 'none' };

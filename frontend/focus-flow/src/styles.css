@@ -5058,8 +5058,7 @@ body.focus-mode .study .tabs ~ *,
 body.focus-mode .study .lecture-quiz,
 body.focus-mode .study .back-link,
 body.focus-mode .study .study-progress,
-body.focus-mode .toasts,
-body.focus-mode .toast-stack {
+body.focus-mode .toasts {
   display: none !important;
 }
 body.focus-mode .content {
@@ -5223,10 +5222,6 @@ body.focus-mode .study-grid {
 .quiz-cheer {
   margin: 4px 0 12px;
   font-weight: 600;
-}
-.quiz-count {
-  display: block;
-  margin-bottom: 4px;
 }
 @media (max-width: 640px) {
   .history-row {

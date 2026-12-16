@@ -1,5 +1,6 @@
 'use strict';
 
+const logger = require('../utils/logger');
 const Course = require('../models/course.model');
 const User = require('../models/user.model');
 const Video = require('../models/video.model');
@@ -413,18 +414,25 @@ async function markVideoWatched(user, courseId, videoId, body = {}) {
   await assertCanAccessCourse(user, course);
   const { video, videos } = await loadScopedCompletedVideo(course, videoId);
   if (!isStudent(user)) return { recorded: false, watched: false, progress: null, watchedPercent: null, resumeSec: null };
-  // Only seconds the server can vouch for count as study time (see watchTime.service).
-  const { creditedSec } = await watchTime.creditWatch({
-    userId: user._id,
-    courseId: course._id,
-    videoId: video._id,
-    watchedSec: body.watchedSec,
-    // Clipped to the video's known length, so a stretch past its end earns nothing.
-    ranges: normalizeRanges(body.ranges, Number(video.durationSec) || 0).map((r) => [r.start, r.end]),
-    stopped: body.stopped === true,
-    focusMode: body.focusMode === true,
-  });
   const state = await applyWatchReport({ user, course, video, videos, body });
+  // Only seconds the server can vouch for count as study time (see watchTime.service). Saved
+  // after the progress, and a failure here only costs those seconds: the resume point and
+  // 看完 above are already stored.
+  let creditedSec = 0;
+  try {
+    ({ creditedSec } = await watchTime.creditWatch({
+      userId: user._id,
+      courseId: course._id,
+      videoId: video._id,
+      watchedSec: body.watchedSec,
+      // Clipped to the video's known length, so a stretch past its end earns nothing.
+      ranges: normalizeRanges(body.ranges, Number(video.durationSec) || 0).map((r) => [r.start, r.end]),
+      stopped: body.stopped === true,
+      focusMode: body.focusMode === true,
+    }));
+  } catch (error) {
+    logger.warn('watch_credit_failed', { videoId: String(video._id), error: error.message });
+  }
   return { recorded: creditedSec > 0, creditedSec, ...state };
 }
 

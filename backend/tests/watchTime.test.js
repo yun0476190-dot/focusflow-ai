@@ -84,6 +84,25 @@ test('claims beyond real time are cut: two tabs at once, inflated seconds, a fro
   assert.ok(frozen.body.data.creditedSec <= 1, 'media that did not move earns nothing');
 });
 
+test('a failure while crediting study time still saves the resume point and coverage', async () => {
+  const { student, v1, progress } = await setup();
+  const watchTime = require('../src/services/watchTime.service');
+  const original = watchTime.creditWatch;
+  watchTime.creditWatch = async () => {
+    throw new Error('watch_clocks unavailable');
+  };
+  try {
+    const report = await progress(v1, { watchedSec: 15, positionSec: 15, ranges: [[0, 15]] });
+    assert.equal(report.status, 200);
+    assert.equal(report.body.data.creditedSec, 0);
+    assert.equal(report.body.data.resumeSec, 15);
+    assert.equal(report.body.data.watchedPercent, 12);
+  } finally {
+    watchTime.creditWatch = original;
+  }
+  assert.equal(await totalStudy(student), 0);
+});
+
 test('switching video ends the previous session; times add up across videos', async () => {
   const { student, v1, v2, progress } = await setup();
   await progress(v1, { watchedSec: 15, positionSec: 15, ranges: [[0, 15]] });
