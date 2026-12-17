@@ -2,8 +2,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Markdown } from '../src/components/Markdown.jsx';
 import { CodeRunContext } from '../src/components/CodeRun.jsx';
-import { askAboutError } from '../src/pages/student/CodePractice.jsx';
+import { askAboutError, CodePractice } from '../src/pages/student/CodePractice.jsx';
 import { errorHint, normalizeLanguage, sameCode } from '../src/lib/sandbox.js';
+import { api } from '../src/lib/api.js';
 
 afterEach(() => {
   cleanup();
@@ -43,6 +44,47 @@ describe('sandbox helpers', () => {
     const long = askAboutError('sql', `SELECT ${'很長的欄位, '.repeat(200)}1;`, 'no such table: x', 200);
     expect([...long].length).toBeLessThanOrEqual(200);
     expect(long).toContain('no such table: x');
+  });
+});
+
+describe('程式練習 重設資料庫', () => {
+  const empty = { sqlEnabled: true, pythonEnabled: false, sqlSetup: '', schema: [] };
+  const saved = {
+    sqlEnabled: true,
+    pythonEnabled: false,
+    sqlSetup: "CREATE TABLE 學生 (學號 TEXT PRIMARY KEY, 姓名 TEXT); INSERT INTO 學生 VALUES ('S001', '王小明');",
+    schema: [
+      { name: '學生', rowCount: 1, columns: [{ name: '學號', pk: true }, { name: '姓名' }] },
+      { name: '選課', rowCount: 0, columns: [{ name: '學號' }] },
+    ],
+  };
+  const editor = () => screen.getByLabelText('SQL 程式碼');
+
+  test('reads the teacher’s latest sample database again and says what it went back to', async () => {
+    // The page opened before the teacher saved the sample database, then the teacher saved it.
+    const fetchSandbox = vi.spyOn(api.courses, 'sandbox').mockResolvedValueOnce(empty).mockResolvedValueOnce(saved);
+    render(<CodePractice courseId="course-reset-1" sandbox={{ sqlEnabled: true }} />);
+    await screen.findByText('範例資料庫是空的，可以自己 CREATE TABLE。');
+    expect(editor().value).toBe('SELECT 1 + 1 AS 答案;');
+
+    fireEvent.click(screen.getByRole('button', { name: '重設資料庫' }));
+    await screen.findByText('已回到老師提供的資料（學生、選課），按「執行」就會看到查詢結果。');
+    expect(fetchSandbox).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: '學生' })).toBeTruthy();
+    expect(screen.queryByText('範例資料庫是空的，可以自己 CREATE TABLE。')).toBeNull();
+    // The untouched starter follows the new tables.
+    expect(editor().value).toBe('SELECT *\nFROM 學生\nLIMIT 10;');
+  });
+
+  test('keeps what the student wrote, and says so when the teacher has no sample data', async () => {
+    vi.spyOn(api.courses, 'sandbox').mockResolvedValue(empty);
+    render(<CodePractice courseId="course-reset-2" sandbox={{ sqlEnabled: true }} />);
+    await screen.findByText('範例資料庫是空的，可以自己 CREATE TABLE。');
+    fireEvent.change(editor(), { target: { value: 'CREATE TABLE t (x);' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '重設資料庫' }));
+    await screen.findByText('已重設。老師目前沒有提供範例資料，可以自己 CREATE TABLE。');
+    expect(editor().value).toBe('CREATE TABLE t (x);');
   });
 });
 

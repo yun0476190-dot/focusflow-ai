@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadSandbox, onPythonState, pythonState, resetSql, runPython, runSql } from '../../lib/sandbox.js';
+import { forgetSandbox, loadSandbox, onPythonState, pythonState, runPython, runSql } from '../../lib/sandbox.js';
 import { truncate } from '../../lib/format.js';
 import { Alert, Button, ErrorBox, Spinner } from '../../components/ui.jsx';
 import { RunResult } from '../../components/CodeRun.jsx';
@@ -53,6 +53,8 @@ export function CodePractice({ courseId, sandbox, seed, onAskAi, maxQuestionLeng
   const [code, setCode] = useState({ sql: null, python: STARTERS.python() });
   const [result, setResult] = useState(null);
   const [running, setRunning] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [python, setPython] = useState(pythonState());
   const editor = useRef(null);
 
@@ -88,6 +90,7 @@ export function CodePractice({ courseId, sandbox, seed, onAskAi, maxQuestionLeng
     if (!current.trim() || running) return;
     setRunning(true);
     setResult(null);
+    setNotice(null);
     try {
       setResult({ language, ...(language === 'sql' ? await runSql(courseId, current) : await runPython(current)) });
     } finally {
@@ -113,6 +116,31 @@ export function CodePractice({ courseId, sandbox, seed, onAskAi, maxQuestionLeng
     setLanguage('sql');
     setCode((all) => ({ ...all, sql: `SELECT *\nFROM ${table}\nLIMIT 10;` }));
     setResult(null);
+    setNotice(null);
+  };
+  // Throws the student's changes away and reads the teacher's sample database again: this page
+  // keeps the copy it loaded first, which is stale when the teacher saved a new one since.
+  const reset = async () => {
+    setResetting(true);
+    setResult(null);
+    setNotice(null);
+    forgetSandbox(courseId);
+    try {
+      const data = await loadSandbox(courseId);
+      const schema = data.schema || [];
+      setDetails({ loading: false, error: null, schema });
+      // A starter the student never edited follows the new tables.
+      setCode((all) => (all.sql === STARTERS.sql(details.schema) ? { ...all, sql: STARTERS.sql(schema) } : all));
+      setNotice(
+        schema.length
+          ? `已回到老師提供的資料（${schema.map((table) => table.name).join('、')}），按「執行」就會看到查詢結果。`
+          : '已重設。老師目前沒有提供範例資料，可以自己 CREATE TABLE。',
+      );
+    } catch (error) {
+      setDetails({ loading: false, error, schema: [] });
+    } finally {
+      setResetting(false);
+    }
   };
 
   return (
@@ -129,6 +157,7 @@ export function CodePractice({ courseId, sandbox, seed, onAskAi, maxQuestionLeng
               onClick={() => {
                 setLanguage(value);
                 setResult(null);
+                setNotice(null);
               }}
             >
               {value === 'sql' ? 'SQL' : 'Python'}
@@ -167,16 +196,16 @@ export function CodePractice({ courseId, sandbox, seed, onAskAi, maxQuestionLeng
             {language === 'sql' ? (
               <Button
                 variant="ghost"
-                onClick={() => {
-                  resetSql(courseId);
-                  setResult(null);
-                }}
-                title="丟掉自己新增、修改、刪除的資料"
+                onClick={reset}
+                loading={resetting}
+                disabled={running}
+                title="丟掉自己新增、修改、刪除的資料，重新讀取老師提供的範例資料庫"
               >
                 重設資料庫
               </Button>
             ) : null}
           </div>
+          {notice ? <Alert tone="good">{notice}</Alert> : null}
           {result ? <RunResult language={result.language} result={result} /> : null}
           {result && !result.ok && onAskAi ? (
             <Button variant="secondary" size="sm" onClick={() => onAskAi(askAboutError(result.language, current, result.error, maxQuestionLength))}>
